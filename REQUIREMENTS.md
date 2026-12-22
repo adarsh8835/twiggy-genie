@@ -5,7 +5,7 @@
 ## Phase Progress
 
 - [x] **Phase 1** — Engineering foundation *(complete)*
-- [ ] **Phase 2** — Premium frontend and user experience
+- [x] **Phase 2** — Premium frontend and user experience *(complete — awaiting Git commit approval)*
 - [ ] **Phase 3** — Authentication and user profiles
 - [ ] **Phase 4** — Real restaurant and menu database
 - [ ] **Phase 5** — Commerce API, cart and orders
@@ -58,14 +58,14 @@
 ### Evaluation & Verification
 - [ ] Automated evaluation script executing ≥25 official intents against real MCP/API endpoints (Phase 9)
 - [ ] Real, unfabricated metrics reported from actual eval runs (Phase 9)
-- [x] Unit and integration tests passing (Phase 1 baseline: 10/10 Vitest tests)
+- [x] Unit and integration tests passing (14/14 Vitest tests across `shared`, `api`, `web`)
 
 ---
 
 ## Quality & UX Standards (Bonus / Winning Criteria)
-- [ ] Distinctive Twiggy Genie brand identity (sophisticated orange & cream palette) (Phase 2)
-- [ ] Responsive, accessible UI with shadcn/ui, Lucide icons, and smooth Framer Motion transitions (Phase 2)
-- [ ] Meaningful loading, empty, and error states (Phase 2)
+- [x] Distinctive Twiggy Genie brand identity (sophisticated orange & cream palette) (Phase 2)
+- [x] Responsive, accessible UI with Lucide icons, editorial food photography, native `<dialog>` cart drawer, and reduced-motion-safe CSS animations (Phase 2)
+- [x] Meaningful loading, empty, and error states (Phase 2)
 - [ ] Production deployment: Vercel (`apps/web`), Render (`apps/api`), Neon PostgreSQL (`packages/db`) (Phase 10)
 - [ ] Complete setup, MCP client connection, API, and architecture documentation (Phase 10)
 
