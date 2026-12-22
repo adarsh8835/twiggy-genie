@@ -1,0 +1,30 @@
+node_modules/
+.pnpm-store/
+dist/
+build/
+.next/
+out/
+coverage/
+*.log
+*.tsbuildinfo
+
+# Environment files (never commit secrets)
+.env
+.env.*
+!.env.example
+
+# Generated Prisma client (optional to ignore; regenerated on install/build)
+packages/db/src/generated/
+
+# Next.js auto-generated type declaration
+apps/web/next-env.d.ts
+
+# Official hackathon dataset archive (kept locally, never modified or committed)
+project'sdata/*.zip
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json

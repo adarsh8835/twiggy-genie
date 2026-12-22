@@ -1,0 +1,344 @@
+// Twiggy Genie — Complete PostgreSQL Schema (Neon)
+// Designed for Phases 1–10 so core relational contracts stay stable.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ── Enums ──────────────────────────────────────────────────────────────────────
+
+enum UserRole {
+  CUSTOMER
+  ADMIN
+  EVAL
+}
+
+enum DietaryTag {
+  VEGETARIAN
+  VEGAN
+  GLUTEN_FREE
+  DAIRY_FREE
+  NUT_FREE
+  JAIN
+  HALAL
+  HIGH_PROTEIN
+  LOW_CARB
+  EGG_FREE
+}
+
+enum Allergen {
+  PEANUTS
+  TREE_NUTS
+  DAIRY
+  EGGS
+  GLUTEN
+  SOY
+  SHELLFISH
+  FISH
+  SESAME
+  MUSTARD
+}
+
+enum SpiceLevel {
+  NONE
+  MILD
+  MEDIUM
+  SPICY
+  EXTRA_SPICY
+}
+
+enum OrderStatus {
+  CONFIRMED
+  PREPARING
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+  TOOL
+}
+
+enum SecurityDecision {
+  ALLOW
+  BLOCK
+  REQUIRE_CONFIRMATION
+}
+
+// ── Identity & Evaluation Auth ─────────────────────────────────────────────────
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         UserRole @default(CUSTOMER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  profile       UserProfile?
+  cart          Cart?
+  confirmations OrderConfirmation[]
+  orders        Order[]
+  conversations Conversation[]
+  evalSessions  EvalSession[]
+  auditLogs     SecurityAuditLog[]
+
+  @@index([role])
+}
+
+model UserProfile {
+  id                  String       @id @default(cuid())
+  userId              String       @unique
+  dietaryRestrictions DietaryTag[] @default([])
+  allergens           Allergen[]   @default([])
+  defaultBudgetInr    Int?
+  maxDeliveryMinutes  Int?
+  deliveryAddress     String?
+  spicePreference     SpiceLevel?
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model EvalSession {
+  id         String    @id @default(cuid())
+  userId     String
+  tokenHash  String    @unique
+  label      String?
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// ── Restaurant & Menu Catalog (Official Dataset: 120 restaurants / 3,000 dishes)
+
+model Restaurant {
+  id                 String   @id @default(cuid())
+  externalId         String?  @unique
+  name               String
+  slug               String   @unique
+  description        String?
+  cuisines           String[] @default([])
+  rating             Float    @default(0)
+  reviewCount        Int      @default(0)
+  avgDeliveryMinutes Int
+  deliveryFeeInr     Int      @default(0)
+  minOrderInr        Int      @default(0)
+  priceTier          Int      @default(2) // 1 = budget, 2 = moderate, 3 = premium
+  isVegOnly          Boolean  @default(false)
+  isOpen             Boolean  @default(true)
+  imageUrl           String?
+  address            String?
+  city               String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  dishes        Dish[]
+  carts         Cart[]
+  confirmations OrderConfirmation[]
+  orders        Order[]
+
+  @@index([isOpen, avgDeliveryMinutes])
+  @@index([rating])
+  @@index([isVegOnly])
+  @@index([city])
+}
+
+model Dish {
+  id              String       @id @default(cuid())
+  externalId      String?      @unique
+  restaurantId    String
+  name            String
+  description     String?
+  category        String
+  priceInr        Int
+  isVegetarian    Boolean      @default(false)
+  isVegan         Boolean      @default(false)
+  dietaryTags     DietaryTag[] @default([])
+  allergens       Allergen[]   @default([])
+  ingredients     String[]     @default([])
+  spiceLevel      SpiceLevel   @default(NONE)
+  calories        Int?
+  prepTimeMinutes Int?
+  rating          Float        @default(0)
+  isAvailable     Boolean      @default(true)
+  imageUrl        String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  restaurant Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  cartItems  CartItem[]
+  orderItems OrderItem[]
+
+  @@index([restaurantId, isAvailable])
+  @@index([priceInr])
+  @@index([isVegetarian])
+  @@index([spiceLevel])
+  @@index([category])
+}
+
+// ── Cart & Order Confirmation (Single-Use Backend Enforcement) ─────────────────
+
+model Cart {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  restaurantId String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurant Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
+  items      CartItem[]
+
+  @@index([restaurantId])
+}
+
+model CartItem {
+  id        String   @id @default(cuid())
+  cartId    String
+  dishId    String
+  quantity  Int      @default(1)
+  notes     String?
+  addedAt   DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  cart Cart @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  dish Dish @relation(fields: [dishId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, dishId])
+  @@index([dishId])
+}
+
+model OrderConfirmation {
+  id                     String    @id @default(cuid())
+  tokenHash              String    @unique
+  userId                 String
+  restaurantId           String
+  cartSnapshotHash       String
+  subtotalInr            Int
+  deliveryFeeInr         Int
+  taxInr                 Int
+  totalInr               Int
+  requiresBudgetApproval Boolean   @default(false)
+  budgetApproved         Boolean   @default(false)
+  safetyChecksPassed     Boolean   @default(false)
+  expiresAt              DateTime
+  usedAt                 DateTime?
+  createdAt              DateTime  @default(now())
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  order      Order?
+
+  @@index([userId, usedAt, expiresAt])
+}
+
+model Order {
+  id                  String      @id @default(cuid())
+  orderNumber         String      @unique
+  userId              String
+  restaurantId        String
+  confirmationId      String      @unique
+  status              OrderStatus @default(CONFIRMED)
+  subtotalInr         Int
+  deliveryFeeInr      Int
+  taxInr              Int
+  totalInr            Int
+  deliveryAddress     String
+  specialInstructions String?
+  estimatedMinutes    Int
+  placedAt            DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+  cancelledAt         DateTime?
+  cancelReason        String?
+
+  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurant   Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  confirmation OrderConfirmation @relation(fields: [confirmationId], references: [id], onDelete: Restrict)
+  items        OrderItem[]
+
+  @@index([userId, placedAt])
+  @@index([status])
+  @@index([restaurantId])
+}
+
+model OrderItem {
+  id                  String       @id @default(cuid())
+  orderId             String
+  dishId              String?
+  dishNameSnapshot    String
+  unitPriceInr        Int
+  quantity            Int
+  totalInr            Int
+  allergensSnapshot   Allergen[]   @default([])
+  dietaryTagsSnapshot DietaryTag[] @default([])
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  dish  Dish? @relation(fields: [dishId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+}
+
+// ── Genie AI Persistent Conversations & Tool Audit ─────────────────────────────
+
+model Conversation {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@index([userId, updatedAt])
+}
+
+model Message {
+  id             String      @id @default(cuid())
+  conversationId String
+  role           MessageRole
+  content        String
+  toolCalls      Json?
+  toolResults    Json?
+  createdAt      DateTime    @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+// ── Security & Safety Enforcement Audit Log ────────────────────────────────────
+
+model SecurityAuditLog {
+  id        String           @id @default(cuid())
+  userId    String?
+  eventType String
+  toolName  String?
+  decision  SecurityDecision
+  reason    String
+  metadata  Json?
+  createdAt DateTime         @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([eventType, decision])
+}
