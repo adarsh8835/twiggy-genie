@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { Activity, AlertCircle, Loader2, ShieldCheck } from "lucide-react";
-import { healthResponseSchema, type HealthResponse } from "@twiggy/shared";
+import { healthResponseSchema, normalizeApiBaseUrl, type HealthResponse } from "@twiggy/shared";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+const API_URL = normalizeApiBaseUrl(process.env.NEXT_PUBLIC_API_URL);
 
 type StatusState =
   | { kind: "loading" }

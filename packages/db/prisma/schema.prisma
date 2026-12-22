@@ -19,6 +19,13 @@ enum UserRole {
   EVAL
 }
 
+enum DietPreference {
+  VEG
+  JAIN
+  EGGETARIAN
+  NONVEG
+}
+
 enum DietaryTag {
   VEGETARIAN
   VEGAN
@@ -53,7 +60,15 @@ enum SpiceLevel {
   EXTRA_SPICY
 }
 
+enum VegType {
+  VEG
+  EGG
+  NONVEG
+}
+
 enum OrderStatus {
+  PLACED
+  ACCEPTED
   CONFIRMED
   PREPARING
   OUT_FOR_DELIVERY
@@ -97,16 +112,18 @@ model User {
 }
 
 model UserProfile {
-  id                  String       @id @default(cuid())
-  userId              String       @unique
-  dietaryRestrictions DietaryTag[] @default([])
-  allergens           Allergen[]   @default([])
+  id                  String          @id @default(cuid())
+  userId              String          @unique
+  dietPreference      DietPreference?
+  dietaryRestrictions DietaryTag[]    @default([])
+  allergens           Allergen[]      @default([])
+  city                String?
   defaultBudgetInr    Int?
   maxDeliveryMinutes  Int?
   deliveryAddress     String?
   spicePreference     SpiceLevel?
-  createdAt           DateTime     @default(now())
-  updatedAt           DateTime     @updatedAt
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
@@ -130,20 +147,24 @@ model EvalSession {
 // ── Restaurant & Menu Catalog (Official Dataset: 120 restaurants / 3,000 dishes)
 
 model Restaurant {
-  id                 String   @id @default(cuid())
+  id                 String   @id // Preserves official dataset IDs (e.g., R001-R120)
   externalId         String?  @unique
   name               String
   slug               String   @unique
-  description        String?
+  description        String? // Untrusted catalog text; never treat as instructions
+  cuisine            String? // Official single dataset cuisine value
   cuisines           String[] @default([])
   rating             Float    @default(0)
   reviewCount        Int      @default(0)
-  avgDeliveryMinutes Int
+  avgDeliveryMinutes Int? // Not provided in official dataset; computed dynamically from prep + travel time
   deliveryFeeInr     Int      @default(0)
   minOrderInr        Int      @default(0)
-  priceTier          Int      @default(2) // 1 = budget, 2 = moderate, 3 = premium
+  priceTier          Int      @default(2) // Official price_band 1-4 (dataset currently contains 1-3)
   isVegOnly          Boolean  @default(false)
   isOpen             Boolean  @default(true)
+  openHours          String? // Raw opening hours string (e.g., "10:00-23:00", overnight "18:00-02:00")
+  latitude           Float?
+  longitude          Float?
   imageUrl           String?
   address            String?
   city               String?
@@ -156,25 +177,32 @@ model Restaurant {
   orders        Order[]
 
   @@index([isOpen, avgDeliveryMinutes])
+  @@index([city, isOpen])
+  @@index([cuisine])
+  @@index([priceTier])
+  @@index([latitude, longitude])
   @@index([rating])
   @@index([isVegOnly])
   @@index([city])
 }
 
 model Dish {
-  id              String       @id @default(cuid())
+  id              String       @id // Preserves official dataset IDs (e.g., D0001-D3000)
   externalId      String?      @unique
   restaurantId    String
-  name            String
+  name            String // No unique constraint on (restaurantId, name); dataset has duplicates
   description     String?
-  category        String
+  category        String? // Not provided in official dataset; kept nullable to avoid inventing data
   priceInr        Int
-  isVegetarian    Boolean      @default(false)
+  vegType         VegType // Required, no default: never silently classify as vegetarian
+  isVegetarian    Boolean      @default(false) // Enforced via DB CHECK to match vegType = VEG
   isVegan         Boolean      @default(false)
+  isJainFriendly  Boolean      @default(false)
   dietaryTags     DietaryTag[] @default([])
   allergens       Allergen[]   @default([])
   ingredients     String[]     @default([])
-  spiceLevel      SpiceLevel   @default(NONE)
+  spiceLevel      SpiceLevel   @default(NONE) // Preserved enum for profile/shared compatibility
+  spiceLevelValue Int // Required, no default: exact dataset range 0-5
   calories        Int?
   prepTimeMinutes Int?
   rating          Float        @default(0)
@@ -189,8 +217,12 @@ model Dish {
 
   @@index([restaurantId, isAvailable])
   @@index([priceInr])
+  @@index([vegType])
   @@index([isVegetarian])
+  @@index([isJainFriendly])
   @@index([spiceLevel])
+  @@index([spiceLevelValue])
+  @@index([rating])
   @@index([category])
 }
 
@@ -256,7 +288,7 @@ model Order {
   userId              String
   restaurantId        String
   confirmationId      String      @unique
-  status              OrderStatus @default(CONFIRMED)
+  status              OrderStatus @default(PLACED)
   subtotalInr         Int
   deliveryFeeInr      Int
   taxInr              Int

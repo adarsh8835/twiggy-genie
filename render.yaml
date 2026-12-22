@@ -1,0 +1,33 @@
+# Render Blueprint for Twiggy Genie API + Remote Streamable HTTP MCP Server.
+# Keep numInstances: 1 because active /mcp sessions are stored in process memory.
+# Set all sync: false environment variables securely in the Render dashboard.
+services:
+  - type: web
+    name: twiggy-genie-api
+    runtime: node
+    plan: starter
+    numInstances: 1
+    healthCheckPath: /health
+    buildCommand: pnpm install --frozen-lockfile && pnpm --filter @twiggy/shared build && pnpm --filter @twiggy/db db:generate && pnpm --filter @twiggy/db build && pnpm --filter @twiggy/api build
+    startCommand: pnpm --filter @twiggy/api start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 22
+      - key: MCP_PATH
+        value: /mcp
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: EVAL_TOKEN_TTL_SECONDS
+        value: 3600
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: EVAL_TOKEN_SECRET
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

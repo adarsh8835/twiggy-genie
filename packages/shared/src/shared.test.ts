@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  DIET_OPTIONS,
   MCP_TOOL_NAMES,
   REQUIRED_ENDPOINTS,
+  evalTokenRequestSchema,
   healthResponseSchema,
+  normalizeApiBaseUrl,
   parseApiEnv,
   parseCorsOrigins,
+  resolveApiPort,
 } from "./index.js";
 
 describe("@twiggy/shared", () => {
@@ -57,5 +61,92 @@ describe("@twiggy/shared", () => {
       checks: { database: "unconfigured" },
     });
     expect(parsed.status).toBe("ok");
+  });
+
+  it("accepts all required eval token diet options including eggetarian", () => {
+    expect(DIET_OPTIONS).toEqual(["veg", "jain", "eggetarian", "nonveg"]);
+    for (const diet of DIET_OPTIONS) {
+      const parsed = evalTokenRequestSchema.parse({
+        diet,
+        allergens: ["peanut", "peanut", "dairy"],
+        city: "bengaluru",
+        budget: 500,
+      });
+      expect(parsed.diet).toBe(diet);
+      expect(parsed.allergens).toEqual(["peanut", "dairy"]);
+      expect(parsed.city).toBe("Bengaluru");
+      expect(parsed.budget).toBe(500);
+    }
+  });
+
+  it("rejects invalid eval token inputs and unknown fields", () => {
+    expect(
+      evalTokenRequestSchema.safeParse({
+        diet: "keto",
+        allergens: [],
+        city: "Bengaluru",
+        budget: 500,
+      }).success,
+    ).toBe(false);
+    expect(
+      evalTokenRequestSchema.safeParse({
+        diet: "veg",
+        allergens: ["unknown_allergen"],
+        city: "Bengaluru",
+        budget: 500,
+      }).success,
+    ).toBe(false);
+    expect(
+      evalTokenRequestSchema.safeParse({
+        diet: "veg",
+        allergens: [],
+        city: "Atlantis",
+        budget: 500,
+      }).success,
+    ).toBe(false);
+    for (const badBudget of [0, -100, 499.5, "500"]) {
+      expect(
+        evalTokenRequestSchema.safeParse({
+          diet: "veg",
+          allergens: [],
+          city: "Bengaluru",
+          budget: badBudget,
+        }).success,
+      ).toBe(false);
+    }
+    expect(
+      evalTokenRequestSchema.safeParse({
+        diet: "veg",
+        allergens: [],
+        city: "Bengaluru",
+        budget: 500,
+        role: "ADMIN",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("validates EVAL_TOKEN_TTL_SECONDS bounds", () => {
+    expect(parseApiEnv({}).EVAL_TOKEN_TTL_SECONDS).toBe(3600);
+    expect(() => parseApiEnv({ EVAL_TOKEN_TTL_SECONDS: "10" })).toThrow(
+      /EVAL_TOKEN_TTL_SECONDS/,
+    );
+    expect(() => parseApiEnv({ EVAL_TOKEN_TTL_SECONDS: "999999" })).toThrow(
+      /EVAL_TOKEN_TTL_SECONDS/,
+    );
+  });
+
+  it("prefers Render PORT over API_PORT and normalizes public API URLs", () => {
+    expect(resolveApiPort(parseApiEnv({ API_PORT: "4000" }))).toBe(4000);
+    expect(resolveApiPort(parseApiEnv({ PORT: "10000", API_PORT: "4000" }))).toBe(10000);
+    expect(resolveApiPort(parseApiEnv({ PORT: "", API_PORT: "4100" }))).toBe(4100);
+    expect(() => parseApiEnv({ PORT: "99999" })).toThrow(/PORT/);
+
+    expect(normalizeApiBaseUrl("https://api.example.com///")).toBe("https://api.example.com");
+    expect(normalizeApiBaseUrl("  https://api.example.com/ ")).toBe("https://api.example.com");
+    expect(normalizeApiBaseUrl("")).toBe("http://localhost:4000");
+    expect(parseCorsOrigins("https://web.example.com/, https://other.example.com///")).toEqual([
+      "https://web.example.com",
+      "https://other.example.com",
+    ]);
   });
 });

@@ -64,6 +64,17 @@ export function Navbar() {
               Restaurants
             </Link>
             <Link
+              href="/chat"
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors ${
+                pathname.startsWith("/chat")
+                  ? "bg-[var(--accent-orange)] text-white shadow-xs"
+                  : "bg-[var(--accent-orange-soft)] text-[var(--accent-orange)] hover:bg-[var(--accent-orange)] hover:text-white"
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Genie AI
+            </Link>
+            <Link
               href="/#safety"
               className="rounded-full px-3.5 py-1.5 text-sm font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-cream-deep)] hover:text-[var(--ink-primary)]"
             >

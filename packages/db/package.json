@@ -14,10 +14,11 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "db:validate": "prisma validate --schema=./prisma/schema.prisma",
-    "db:generate": "prisma generate --schema=./prisma/schema.prisma",
-    "db:migrate": "prisma migrate dev --schema=./prisma/schema.prisma",
-    "db:push": "prisma db push --schema=./prisma/schema.prisma"
+    "db:validate": "node --env-file-if-exists=../../.env ./node_modules/prisma/build/index.js validate --schema=./prisma/schema.prisma",
+    "db:generate": "node --env-file-if-exists=../../.env ./node_modules/prisma/build/index.js generate --schema=./prisma/schema.prisma",
+    "db:migrate": "node --env-file-if-exists=../../.env ./node_modules/prisma/build/index.js migrate dev --schema=./prisma/schema.prisma",
+    "db:push": "node --env-file-if-exists=../../.env ./node_modules/prisma/build/index.js db push --schema=./prisma/schema.prisma",
+    "db:import": "node --env-file-if-exists=../../.env ./dist/import-cli.js"
   },
   "dependencies": {
     "@prisma/client": "^6.5.0"

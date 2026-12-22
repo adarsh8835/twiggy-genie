@@ -2,19 +2,44 @@ import crypto from "node:crypto";
 import cors from "cors";
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import helmet from "helmet";
+import type { PrismaClient } from "@twiggy/db";
 import {
   REQUIRED_ENDPOINTS,
+  evalTokenRequestSchema,
+  evalTokenResponseSchema,
   parseCorsOrigins,
   type ApiEnv,
   type ApiErrorResponse,
+  type AuthenticatedUserResponse,
   type HealthResponse,
 } from "@twiggy/shared";
+import {
+  type EvalAuthStore,
+  issueEvalToken,
+} from "./auth/eval-service.js";
+import {
+  type AuthenticatedRequest,
+  createRequireAuthMiddleware,
+} from "./auth/middleware.js";
+import type { GenieLlmClient } from "./agent/llm-provider.js";
+import { AppError } from "./errors.js";
+import { createMcpRouter } from "./mcp/router.js";
+import { type ApiRateLimitConfig, createRateLimiters } from "./rate-limit.js";
+import { createChatRouter } from "./routes/chat.js";
+import { createCommerceRouter } from "./routes/commerce.js";
+
+export { AppError };
 
 export type DatabaseHealthStatus = "connected" | "unconfigured" | "disconnected";
 
 export interface AppDependencies {
   env: ApiEnv;
   checkDatabase: () => Promise<DatabaseHealthStatus>;
+  prisma?: PrismaClient;
+  authStore?: EvalAuthStore;
+  llmClient?: GenieLlmClient;
+  rateLimits?: ApiRateLimitConfig;
+  now?: () => Date;
   version?: string;
 }
 
@@ -22,29 +47,23 @@ function getRequestId(res: Response): string | undefined {
   return typeof res.locals.requestId === "string" ? res.locals.requestId : undefined;
 }
 
-export class AppError extends Error {
-  public readonly statusCode: number;
-  public readonly code: string;
-  public readonly details?: unknown;
-
-  constructor(statusCode: number, code: string, message: string, details?: unknown) {
-    super(message);
-    this.name = "AppError";
-    this.statusCode = statusCode;
-    this.code = code;
-    this.details = details;
-  }
-}
-
 export function createApp({
   env,
   checkDatabase,
+  prisma,
+  authStore,
+  llmClient,
+  rateLimits,
+  now,
   version = "0.1.0",
 }: AppDependencies): Express {
   const app = express();
   const allowedOrigins = parseCorsOrigins(env.CORS_ORIGINS);
+  const limiters = createRateLimiters(rateLimits);
 
   app.disable("x-powered-by");
+  // Trust Render's single reverse proxy hop in production for accurate req.ip rate limiting.
+  app.set("trust proxy", env.NODE_ENV === "production" ? 1 : false);
 
   app.use((req: Request, res: Response, next: NextFunction) => {
     const incomingId = req.header("x-request-id");
@@ -68,9 +87,11 @@ export function createApp({
         callback(new AppError(403, "CORS_FORBIDDEN", "Origin is not allowed by CORS policy"));
       },
       credentials: true,
+      exposedHeaders: ["Mcp-Session-Id", "x-request-id"],
     }),
   );
   app.use(express.json({ limit: "1mb" }));
+  app.use(limiters.global);
 
   app.get(REQUIRED_ENDPOINTS.health, async (_req: Request, res: Response, next: NextFunction) => {
     try {
@@ -89,6 +110,111 @@ export function createApp({
       next(error);
     }
   });
+
+  app.post(
+    REQUIRED_ENDPOINTS.evalToken,
+    limiters.evalToken,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        res.setHeader("Cache-Control", "no-store");
+        res.setHeader("Pragma", "no-cache");
+
+        const parsed = evalTokenRequestSchema.safeParse(req.body);
+        if (!parsed.success) {
+          throw new AppError(
+            400,
+            "VALIDATION_ERROR",
+            "Invalid evaluation token request payload",
+            parsed.error.issues.map((issue) => ({
+              path: issue.path.join("."),
+              message: issue.message,
+            })),
+          );
+        }
+
+        if (!authStore) {
+          throw new AppError(
+            503,
+            "DATABASE_UNAVAILABLE",
+            "Database is not configured for evaluation token issuance",
+          );
+        }
+
+        const result = await issueEvalToken({
+          env,
+          authStore,
+          input: parsed.data,
+          now,
+        });
+
+        const responsePayload = evalTokenResponseSchema.parse(result);
+        res.status(201).json(responsePayload);
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  const requireAuth = createRequireAuthMiddleware({ env, authStore, now });
+
+  app.get("/api/me", requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    const auth = req.auth!;
+    const payload: AuthenticatedUserResponse = {
+      user: {
+        id: auth.userId,
+        role: auth.role,
+        name: auth.userName,
+      },
+      profile: auth.profile
+        ? {
+            diet: auth.profile.diet,
+            dietaryRestrictions: auth.profile.dietaryRestrictions,
+            allergens: auth.profile.allergens,
+            city: auth.profile.city,
+            budget: auth.profile.budget,
+          }
+        : null,
+      session: {
+        id: auth.sessionId,
+        expiresAt: auth.expiresAt.toISOString(),
+      },
+    };
+    res.setHeader("Cache-Control", "no-store");
+    res.status(200).json(payload);
+  });
+
+  app.use(
+    "/api",
+    createCommerceRouter({
+      env,
+      prisma,
+      authStore,
+      now,
+    }),
+  );
+
+  app.use(
+    "/api",
+    createChatRouter({
+      env,
+      prisma,
+      authStore,
+      llmClient,
+      chatRateLimiter: limiters.chat,
+      now,
+    }),
+  );
+
+  const mcpHandle = createMcpRouter({
+    env,
+    prisma,
+    authStore,
+    mcpRateLimiter: limiters.mcp,
+    now,
+    version,
+  });
+  app.use(env.MCP_PATH, mcpHandle.router);
+  app.locals.mcp = mcpHandle;
 
   app.use((req: Request, res: Response) => {
     const body: ApiErrorResponse = {
@@ -132,7 +258,14 @@ export function createApp({
       return;
     }
 
-    console.error(`[${requestId ?? "no-id"}] Unhandled error:`, err);
+    const safeErrorName = err instanceof Error ? err.name : "UnknownError";
+    const safeErrorCode =
+      err && typeof err === "object" && "code" in err && typeof err.code === "string"
+        ? err.code
+        : undefined;
+    console.error(
+      `[${requestId ?? "no-id"}] Unhandled error (${safeErrorName}${safeErrorCode ? `:${safeErrorCode}` : ""})`,
+    );
     const body: ApiErrorResponse = {
       error: {
         code: "INTERNAL_ERROR",
