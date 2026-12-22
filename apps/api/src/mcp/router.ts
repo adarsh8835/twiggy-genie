@@ -79,7 +79,9 @@ function asNodeRequest(req: AuthenticatedRequest): IncomingMessage {
  *   session access is rejected with HTTP 403 and recorded in SecurityAuditLog.
  * - Re-binds `currentAuth` on every request so profile/expiry/revocation checks
  *   always reflect live verification.
- * - Supports full session initialization, streaming SSE GET, and DELETE close.
+ * - Uses JSON responses (`enableJsonResponse: true`) for POST /mcp and returns
+ *   HTTP 405 for authenticated GET /mcp (with `Allow: POST, DELETE`) so idle
+ *   standalone SSE streams cannot stall concurrent POST requests behind edge proxies.
  */
 export function createMcpRouter({
   env,
@@ -217,6 +219,7 @@ export function createMcpRouter({
 
         const transport = new StreamableHTTPServerTransport({
           sessionIdGenerator: () => randomUUID(),
+          enableJsonResponse: true,
           onsessioninitialized: (generatedSessionId) => {
             managed = {
               transport,
@@ -261,41 +264,17 @@ export function createMcpRouter({
     },
   );
 
-  router.get(
-    "/",
-    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-      const requestId = getRequestId(res);
-      res.setHeader("Cache-Control", "no-store");
-
-      try {
-        const sessionId = req.header("mcp-session-id");
-        if (!sessionId) {
-          sendJsonRpcError(
-            res,
-            400,
-            -32000,
-            "Bad Request: Mcp-Session-Id header is required",
-            requestId,
-          );
-          return;
-        }
-        const session = await resolveOwnedSession(
-          sessionId,
-          req.auth!,
-          res,
-          requestId,
-        );
-        if (!session) return;
-        await session.transport.handleRequest(asNodeRequest(req), res);
-      } catch (error) {
-        if (res.headersSent) {
-          res.end();
-          return;
-        }
-        next(error);
-      }
-    },
-  );
+  router.get("/", (_req: AuthenticatedRequest, res: Response) => {
+    const requestId = getRequestId(res);
+    res.setHeader("Allow", "POST, DELETE");
+    sendJsonRpcError(
+      res,
+      405,
+      -32000,
+      "Method Not Allowed: standalone SSE GET stream is not supported on this endpoint",
+      requestId,
+    );
+  });
 
   router.delete(
     "/",

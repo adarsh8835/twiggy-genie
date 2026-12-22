@@ -287,4 +287,111 @@ describe("Phase 6 — Offline Streamable HTTP MCP protocol & security tests", ()
       await clientB.close().catch(() => {});
     }
   });
+
+  it("returns 401 for unauthenticated GET /mcp, 405 with Allow for authenticated GET /mcp, and application/json for POST /mcp", async () => {
+    // Unauthenticated GET /mcp must still be rejected by requireAuth
+    const unauthGetRes = await fetch(baseUrl, {
+      method: "GET",
+      headers: { Accept: "text/event-stream" },
+    });
+    expect(unauthGetRes.status).toBe(401);
+    const unauthGetBody = (await unauthGetRes.json()) as { error: { code: string } };
+    expect(unauthGetBody.error.code).toBe("MISSING_AUTH_TOKEN");
+
+    // Authenticated GET /mcp must return 405 Method Not Allowed with Allow: POST, DELETE
+    const authGetRes = await fetch(baseUrl, {
+      method: "GET",
+      headers: {
+        Accept: "text/event-stream",
+        Authorization: `Bearer ${tokenA}`,
+      },
+    });
+    expect(authGetRes.status).toBe(405);
+    expect(authGetRes.headers.get("allow")).toBe("POST, DELETE");
+    expect(authGetRes.headers.get("cache-control")).toBe("no-store");
+
+    // POST /mcp initialize must return application/json (enableJsonResponse: true)
+    const initRes = await fetch(baseUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        Authorization: `Bearer ${tokenA}`,
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-03-26",
+          capabilities: {},
+          clientInfo: { name: "json-mode-test", version: "1.0.0" },
+        },
+      }),
+    });
+    expect(initRes.status).toBe(200);
+    expect(initRes.headers.get("content-type")).toContain("application/json");
+    const sessionId = initRes.headers.get("mcp-session-id");
+    expect(sessionId).toBeTruthy();
+
+    try {
+      // POST /mcp tools/list must return application/json with all 8 tools
+      const listRes = await fetch(baseUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+          Authorization: `Bearer ${tokenA}`,
+          "Mcp-Session-Id": sessionId!,
+          "Mcp-Protocol-Version": "2025-03-26",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tools/list",
+          params: {},
+        }),
+      });
+      expect(listRes.status).toBe(200);
+      expect(listRes.headers.get("content-type")).toContain("application/json");
+      const listJson = (await listRes.json()) as {
+        result: { tools: Array<{ name: string }> };
+      };
+      expect(listJson.result.tools.map((t) => t.name).sort()).toEqual([...MCP_TOOL_NAMES].sort());
+
+      // Tool calls continue working in JSON response mode
+      const callRes = await fetch(baseUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+          Authorization: `Bearer ${tokenA}`,
+          "Mcp-Session-Id": sessionId!,
+          "Mcp-Protocol-Version": "2025-03-26",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 3,
+          method: "tools/call",
+          params: { name: "view_cart", arguments: {} },
+        }),
+      });
+      expect(callRes.status).toBe(200);
+      expect(callRes.headers.get("content-type")).toContain("application/json");
+      const callJson = (await callRes.json()) as {
+        result: { isError?: boolean; structuredContent?: { itemCount: number } };
+      };
+      expect(callJson.result.isError).toBeFalsy();
+      expect(callJson.result.structuredContent?.itemCount).toBe(0);
+    } finally {
+      await fetch(baseUrl, {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${tokenA}`,
+          "Mcp-Session-Id": sessionId!,
+          "Mcp-Protocol-Version": "2025-03-26",
+        },
+      });
+    }
+  });
 });
