@@ -19,7 +19,7 @@ export function Footer() {
               </span>
             </Link>
             <p className="mt-3 max-w-md text-sm leading-relaxed text-[var(--ink-secondary)]">
-              {APP_TAGLINE} Phase 2 showcases real catalog browsing, dietary &amp; allergen visibility, and a preview cart built directly from the official dataset (120 restaurants, 3,000 dishes, 6 cities).
+              {APP_TAGLINE} AI-powered food ordering with Gemini conversational chat, 8 remote MCP tools, dietary and allergen safety checks, and explicit order confirmation across 120 restaurants, 3,000 dishes, and 6 cities.
             </p>
             <div className="mt-5">
               <ApiStatusBadge />
@@ -46,7 +46,7 @@ export function Footer() {
 
           <div>
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
-              MCP Tools (Phase 6)
+              Remote MCP Tools
             </h2>
             <ul className="mt-3 flex flex-wrap gap-1.5">
               {MCP_TOOL_NAMES.map((tool) => (
@@ -63,7 +63,7 @@ export function Footer() {
 
         <div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-[var(--border-warm)] pt-6 text-xs text-[var(--ink-muted)] sm:flex-row sm:items-center">
           <p>
-            Twiggy Genie · India AI Open Round 2 · Phase 2 UI Preview (no live checkout yet)
+            Twiggy Genie · Live · Gemini AI &amp; Remote MCP
           </p>
           <p>
             Original IDs preserved: <span className="font-mono">R001–R120</span> ·{" "}

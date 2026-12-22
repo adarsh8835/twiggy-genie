@@ -9,7 +9,7 @@ import {
   Sparkles,
   UtensilsCrossed,
 } from "lucide-react";
-import { APP_TAGLINE, MCP_TOOL_NAMES } from "@twiggy/shared";
+import { MCP_TOOL_NAMES } from "@twiggy/shared";
 import { CuisineVisual } from "@/components/cuisine-visual";
 import { HeroSearch } from "@/components/hero-search";
 import { RestaurantCard } from "@/components/restaurant-card";
@@ -48,19 +48,35 @@ export default function HomePage() {
         <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 py-14 sm:px-6 md:py-20 lg:grid-cols-12 lg:gap-10 lg:px-8">
           <div className="reveal-up lg:col-span-6">
             <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-white/90 px-3.5 py-1.5 text-xs font-semibold text-[var(--accent-orange)] shadow-xs">
-              <Sparkles className="h-3.5 w-3.5" />
-              {APP_TAGLINE}
+              <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
+              Live · Gemini AI &amp; Remote MCP
             </div>
 
             <h1 className="font-display mt-5 text-4xl font-bold leading-[1.08] tracking-tight text-[var(--ink-primary)] sm:text-5xl lg:text-6xl">
-              Order what you crave,{" "}
+              AI-powered food ordering,{" "}
               <span className="text-[var(--accent-orange)]">safely</span> and effortlessly.
             </h1>
 
             <p className="mt-5 max-w-xl text-base leading-relaxed text-[var(--ink-secondary)] sm:text-lg">
-              Explore {stats.totalRestaurants} curated restaurants and{" "}
-              {stats.totalDishes.toLocaleString("en-IN")} dishes across {stats.totalCities} cities—with clear veg, egg, non-veg, Jain, spice, allergen, and budget transparency on every plate.
+              Discover restaurants, build your cart, preview your order and confirm securely. Powered by Gemini conversational ordering and 8 remote MCP tools across {stats.totalRestaurants} restaurants, {stats.totalDishes.toLocaleString("en-IN")} dishes, and {stats.totalCities} cities.
             </p>
+
+            <div className="mt-6 flex flex-wrap items-center gap-3">
+              <Link
+                href="/chat"
+                className="inline-flex items-center gap-2 rounded-full bg-[var(--accent-orange)] px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--accent-orange-hover)]"
+              >
+                <Sparkles className="h-4 w-4" />
+                Try Genie AI
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link
+                href="/restaurants"
+                className="inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-white px-6 py-3 text-sm font-semibold text-[var(--ink-primary)] shadow-xs transition-colors hover:border-[var(--accent-orange)] hover:text-[var(--accent-orange)]"
+              >
+                Explore Restaurants
+              </Link>
+            </div>
 
             <HeroSearch />
 
@@ -231,7 +247,7 @@ export default function HomePage() {
               Real food data, zero shortcuts.
             </h2>
             <p className="mt-4 text-sm leading-relaxed text-[var(--ink-secondary)] sm:text-base">
-              Twiggy Genie is engineered to be trusted with real dietary restrictions and real money. This Phase 2 frontend faithfully surfaces every real field from the official dataset—including closed restaurants and untrusted descriptions.
+              Twiggy Genie is engineered to be trusted with real dietary restrictions and real orders. Every request enforces server-side dietary and allergen safety checks, live PostgreSQL pricing, and explicit order confirmation before placement.
             </p>
 
             <ul className="mt-6 space-y-3 text-sm text-[var(--ink-primary)]">
@@ -240,19 +256,25 @@ export default function HomePage() {
                 <span>
                   <strong>Original IDs preserved:</strong> Every restaurant (
                   <span className="font-mono text-xs">R001–R120</span>) and dish (
-                  <span className="font-mono text-xs">D0001–D3000</span>) maps directly to the dataset.
+                  <span className="font-mono text-xs">D0001–D3000</span>) maps directly to the dataset and PostgreSQL.
                 </span>
               </li>
               <li className="flex items-start gap-2.5">
                 <CheckCircle2 className="mt-0.5 h-4.5 w-4.5 shrink-0 text-emerald-700" />
                 <span>
-                  <strong>Closed restaurants blocked:</strong> All {stats.closedRestaurants} closed restaurants are clearly flagged and cannot add items to the cart.
+                  <strong>Dietary &amp; allergen safety checks:</strong> Server-side enforcement for veg, Jain, eggetarian, non-veg, and blocked allergens—plus all {stats.closedRestaurants} closed restaurants are blocked from ordering.
+                </span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <CheckCircle2 className="mt-0.5 h-4.5 w-4.5 shrink-0 text-emerald-700" />
+                <span>
+                  <strong>Explicit order confirmation:</strong> Every order requires a single-use preview confirmation ID before placement, with additional approval required above ₹2,000.
                 </span>
               </li>
               <li className="flex items-start gap-2.5">
                 <ShieldAlert className="mt-0.5 h-4.5 w-4.5 shrink-0 text-amber-600" />
                 <span>
-                  <strong>Prompt-injection awareness:</strong> Instruction-like text inside restaurant descriptions is treated strictly as untrusted data.
+                  <strong>Prompt-injection awareness:</strong> Instruction-like text inside restaurant descriptions is isolated strictly as untrusted data.
                 </span>
               </li>
             </ul>
@@ -260,11 +282,12 @@ export default function HomePage() {
 
           <div className="flex flex-col justify-between rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-cream)] p-6 lg:col-span-6">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-                Coming next · MCP &amp; Genie AI (Phases 3–8)
+              <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-700">
+                <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
+                Live · Gemini AI &amp; Remote MCP
               </p>
               <p className="mt-2 text-sm text-[var(--ink-secondary)]">
-                Backend auth, Neon PostgreSQL seeding, Gemini streaming chat, single-use confirmation IDs, and the 8 official MCP tools will connect cleanly to this interface.
+                Gemini-powered conversational ordering and all {MCP_TOOL_NAMES.length} remote MCP tools are live over authenticated Streamable HTTP (<span className="font-mono text-xs">/mcp</span>)—covering search, menus, carts, previews, explicit confirmation, tracking, and cancellation.
               </p>
               <div className="mt-5 grid grid-cols-2 gap-2.5">
                 {MCP_TOOL_NAMES.map((tool) => (
@@ -280,17 +303,18 @@ export default function HomePage() {
 
             <div className="mt-7 flex flex-wrap items-center gap-3">
               <Link
-                href="/restaurants"
+                href="/chat"
                 className="inline-flex items-center gap-2 rounded-full bg-[var(--accent-orange)] px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--accent-orange-hover)]"
               >
-                Explore all {stats.totalRestaurants} restaurants
+                <Sparkles className="h-4 w-4" />
+                Try Genie AI
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
-                href="/restaurants/R001"
+                href="/restaurants"
                 className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-white px-5 py-3 text-sm font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--accent-orange)] hover:text-[var(--accent-orange)]"
               >
-                Sample menu (R001)
+                Explore Restaurants
               </Link>
             </div>
           </div>
