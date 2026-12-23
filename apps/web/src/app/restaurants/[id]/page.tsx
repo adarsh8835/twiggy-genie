@@ -68,6 +68,7 @@ export default async function RestaurantMenuPage({
         <div className="grid md:grid-cols-12">
           <div className="relative aspect-[16/10] w-full bg-[var(--bg-cream-deep)] md:col-span-5 md:aspect-auto md:min-h-[280px]">
             <CuisineVisual
+              restaurantId={restaurant.id}
               cuisine={restaurant.cuisine}
               alt={`${restaurant.name} — ${restaurant.cuisine}`}
               priority

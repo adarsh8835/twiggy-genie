@@ -23,6 +23,7 @@ export function RestaurantCard({ restaurant, priority = false }: RestaurantCardP
     >
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-[var(--bg-cream-deep)]">
         <CuisineVisual
+          restaurantId={restaurant.id}
           cuisine={restaurant.cuisine}
           alt={`${restaurant.name} — ${restaurant.cuisine} cuisine`}
           priority={priority}

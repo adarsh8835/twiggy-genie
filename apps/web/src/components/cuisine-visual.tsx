@@ -1,26 +1,13 @@
 "use client";
 
 import Image from "next/image";
-import { slugifyCuisine } from "@/lib/catalog-utils";
+import { getCuisineImageSrc, getRestaurantImageSrc } from "@/lib/restaurant-images";
 
-const CUISINE_IMAGE_MAP: Record<string, string> = {
-  "south-indian": "/images/south-indian.jpg",
-  "north-indian": "/images/north-indian.jpg",
-  biryani: "/images/biryani.jpg",
-  chinese: "/images/chinese.jpg",
-  "street-food": "/images/street-food.jpg",
-  healthy: "/images/healthy.jpg",
-  desserts: "/images/desserts.jpg",
-  seafood: "/images/seafood.jpg",
-};
-
-export function getCuisineImageSrc(cuisine: string): string {
-  const slug = slugifyCuisine(cuisine);
-  return CUISINE_IMAGE_MAP[slug] ?? "/images/biryani.jpg";
-}
+export { getCuisineImageSrc, getRestaurantImageSrc };
 
 interface CuisineVisualProps {
   cuisine: string;
+  restaurantId?: string;
   alt: string;
   className?: string;
   sizes?: string;
@@ -29,14 +16,19 @@ interface CuisineVisualProps {
 
 export function CuisineVisual({
   cuisine,
+  restaurantId,
   alt,
   className = "object-cover",
   sizes = "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw",
   priority = false,
 }: CuisineVisualProps) {
+  const src = restaurantId
+    ? getRestaurantImageSrc(restaurantId, cuisine)
+    : getCuisineImageSrc(cuisine);
+
   return (
     <Image
-      src={getCuisineImageSrc(cuisine)}
+      src={src}
       alt={alt}
       fill
       sizes={sizes}
