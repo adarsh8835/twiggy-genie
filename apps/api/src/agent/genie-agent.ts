@@ -15,12 +15,24 @@ import {
   redactSensitiveValue,
 } from "./conversation-service.js";
 import type { GenieLlmClient, LlmMessage, LlmUsage } from "./llm-provider.js";
-import { buildGenieSystemPrompt } from "./prompt.js";
+import {
+  clearPendingPreview,
+  getPendingPreview,
+  savePendingPreview,
+} from "./pending-preview-store.js";
+import { buildGenieSystemPrompt, type PromptPendingPreviewContext } from "./prompt.js";
 import { GENIE_TOOL_DECLARATIONS, executeGenieTool } from "./tools.js";
 
 const EXPLICIT_CONFIRM_PATTERN =
   /\b(confirm|yes|go ahead|place (?:it|the order|my order|order)|approve|proceed|order it now)\b/i;
 const NEGATION_PATTERN = /\b(don'?t|do not|cancel|stop|wait|no\b|not yet|hold on|change)\b/i;
+const LATEST_PREVIEW_PLACEHOLDER = "LATEST_PREVIEW";
+const INVALID_CONFIRMATION_ERROR_CODES = new Set([
+  "CONFIRMATION_EXPIRED",
+  "CONFIRMATION_ALREADY_USED",
+  "CART_CHANGED",
+  "INVALID_CONFIRMATION",
+]);
 
 export function isExplicitOrderConfirmation(message: string): boolean {
   const trimmed = message.trim();
@@ -29,20 +41,42 @@ export function isExplicitOrderConfirmation(message: string): boolean {
   return EXPLICIT_CONFIRM_PATTERN.test(trimmed);
 }
 
+function isConfirmationPlaceholder(value: unknown): boolean {
+  if (typeof value !== "string") return true;
+  const trimmed = value.trim();
+  return (
+    trimmed.length === 0 ||
+    trimmed === LATEST_PREVIEW_PLACEHOLDER ||
+    trimmed === "[REDACTED_TOKEN]"
+  );
+}
+
 function hasActivePriorPreview(
-  messages: ReadonlyArray<{ role: string; toolCalls: unknown }>,
+  messages: ReadonlyArray<{ role: string; toolCalls: unknown; toolResults?: unknown }>,
 ): boolean {
   let hasPreview = false;
   for (const msg of messages) {
     if (!Array.isArray(msg.toolCalls)) continue;
-    for (const tc of msg.toolCalls) {
+    const results = Array.isArray(msg.toolResults) ? msg.toolResults : undefined;
+    for (let i = 0; i < msg.toolCalls.length; i += 1) {
+      const tc = msg.toolCalls[i];
       const name =
         tc && typeof tc === "object" && "name" in tc && typeof tc.name === "string"
           ? tc.name
           : null;
-      if (name === "preview_order") {
+      const recordedOk =
+        tc && typeof tc === "object" && "ok" in tc && typeof tc.ok === "boolean"
+          ? tc.ok
+          : results?.[i] &&
+              typeof results[i] === "object" &&
+              "ok" in (results[i] as Record<string, unknown>) &&
+              typeof (results[i] as { ok?: unknown }).ok === "boolean"
+            ? (results[i] as { ok: boolean }).ok
+            : true;
+
+      if (name === "preview_order" && recordedOk) {
         hasPreview = true;
-      } else if (name === "add_to_cart" || name === "place_order") {
+      } else if ((name === "add_to_cart" || name === "place_order") && recordedOk) {
         // Any cart change or completed placement invalidates the prior preview.
         hasPreview = false;
       }
@@ -178,8 +212,20 @@ export async function runGenieTurn(params: RunGenieTurnParams): Promise<RunGenie
     content: userMessage,
   });
 
-  const priorPreviewActive = hasActivePriorPreview(historyMessages);
+  const currentTime = now ? now() : new Date();
+  const pendingLookup = getPendingPreview(auth.userId, conversationId, currentTime);
+  const historyHasPreview = hasActivePriorPreview(historyMessages);
+  const priorPreviewActive = pendingLookup.status === "active";
   const userConfirmedThisTurn = isExplicitOrderConfirmation(userMessage);
+
+  const pendingPreviewContext: PromptPendingPreviewContext =
+    pendingLookup.status === "active"
+      ? { state: "active", preview: pendingLookup.preview }
+      : pendingLookup.status === "expired"
+        ? { state: "expired", preview: pendingLookup.preview }
+        : historyHasPreview
+          ? { state: "unavailable" }
+          : { state: "none" };
 
   const llmMessages: LlmMessage[] = historyMessages
     .filter((m) => m.role === "USER" || m.role === "ASSISTANT")
@@ -189,13 +235,15 @@ export async function runGenieTurn(params: RunGenieTurnParams): Promise<RunGenie
     }));
   llmMessages.push({ role: "user", text: userMessage });
 
-  const systemPrompt = buildGenieSystemPrompt(auth);
+  const systemPrompt = buildGenieSystemPrompt(auth, pendingPreviewContext);
   const toolTrace: RunGenieTurnResult["toolTrace"] = [];
   const storedToolResults: Array<{ toolName: string; ok: boolean; errorCode?: string }> = [];
   const usage: LlmUsage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
 
   let mutatedCartThisTurn = false;
   let previewedThisTurn = false;
+  let placedOrderThisTurn = false;
+  let previewInvalidatedThisTurn = false;
   let emptySearchCount = 0;
   let finalText = "";
 
@@ -234,23 +282,86 @@ export async function runGenieTurn(params: RunGenieTurnParams): Promise<RunGenie
       const argsSummary = sanitizeArgsSummary(call.args);
       emit({ type: "tool_call", toolName: call.name, argsSummary });
 
+      // Prevent redundant preview_order loops when a valid unexpired preview is
+      // already awaiting confirmation and the user just explicitly confirmed.
+      if (
+        call.name === "preview_order" &&
+        pendingLookup.status === "active" &&
+        userConfirmedThisTurn &&
+        !mutatedCartThisTurn &&
+        !placedOrderThisTurn &&
+        !previewInvalidatedThisTurn
+      ) {
+        const active = pendingLookup.preview;
+        const msg =
+          `A valid, unexpired order preview already exists for ${active.restaurantName} (total ₹${active.totalInr}, deliveryAddress: ${active.deliveryAddress ?? "not provided"}). ` +
+          `Do NOT call preview_order again merely because the user confirmed. ` +
+          (active.deliveryAddress
+            ? `Call place_order NOW with confirmationId: "${LATEST_PREVIEW_PLACEHOLDER}" and deliveryAddress: "${active.deliveryAddress}".`
+            : `Ask the user for their delivery address before calling place_order.`);
+        toolTrace.push({
+          name: call.name,
+          args: argsSummary,
+          ok: false,
+          errorCode: "PREVIEW_ALREADY_ACTIVE",
+        });
+        storedToolResults.push({
+          toolName: call.name,
+          ok: false,
+          errorCode: "PREVIEW_ALREADY_ACTIVE",
+        });
+        emit({
+          type: "tool_result",
+          toolName: call.name,
+          ok: false,
+          errorCode: "PREVIEW_ALREADY_ACTIVE",
+        });
+        toolResponses.push({
+          name: call.name,
+          response: wrapUntrustedToolResponse(call.name, false, {
+            error: { code: "PREVIEW_ALREADY_ACTIVE", message: msg },
+          }),
+        });
+        continue;
+      }
+
       // Deterministic guard: block unconfirmed or stale `place_order` calls even
       // if an LLM is hallucinating or swayed by a prompt injection.
+      let effectiveArgs = call.args;
       if (call.name === "place_order") {
+        const isExpiredPreview =
+          pendingLookup.status === "expired" && !previewedThisTurn;
         const allowPlacement =
-          priorPreviewActive &&
+          (priorPreviewActive ||
+            (historyHasPreview && !isConfirmationPlaceholder(call.args.confirmationId))) &&
           userConfirmedThisTurn &&
           !mutatedCartThisTurn &&
-          !previewedThisTurn;
+          !previewedThisTurn &&
+          !placedOrderThisTurn &&
+          !previewInvalidatedThisTurn &&
+          !isExpiredPreview;
 
         if (!allowPlacement) {
-          const blockReason = mutatedCartThisTurn
-            ? "Cart changed during this turn. Call preview_order and get fresh explicit user confirmation before placing an order."
-            : previewedThisTurn
-              ? "Cannot place an order in the same turn as preview_order. Show the preview and wait for explicit user confirmation."
-              : !priorPreviewActive
-                ? "No active order preview exists. Call preview_order first and ask the user to confirm."
-                : "User has not explicitly confirmed placing the order yet. Ask for clear confirmation first.";
+          const blockCode = isExpiredPreview
+            ? "CONFIRMATION_EXPIRED"
+            : placedOrderThisTurn
+              ? "CONFIRMATION_ALREADY_USED"
+              : "CONFIRMATION_REQUIRED";
+          const blockReason = isExpiredPreview
+            ? "Your previous order preview has expired. Please call preview_order to create a fresh preview and ask for confirmation again."
+            : placedOrderThisTurn
+              ? "An order has already been placed in this turn. Do not call place_order or preview_order again."
+              : mutatedCartThisTurn
+                ? "Cart changed during this turn. Call preview_order and get fresh explicit user confirmation before placing an order."
+                : previewedThisTurn
+                  ? "Cannot place an order in the same turn as preview_order. Show the preview and wait for explicit user confirmation."
+                  : !priorPreviewActive
+                    ? "No active order preview exists. Call preview_order first and ask the user to confirm."
+                    : "User has not explicitly confirmed placing the order yet. Ask for clear confirmation first.";
+
+          if (isExpiredPreview) {
+            clearPendingPreview(auth.userId, conversationId);
+          }
 
           await recordSecurityAudit(prisma, {
             userId: auth.userId,
@@ -263,6 +374,8 @@ export async function runGenieTurn(params: RunGenieTurnParams): Promise<RunGenie
               userConfirmedThisTurn,
               mutatedCartThisTurn,
               previewedThisTurn,
+              placedOrderThisTurn,
+              isExpiredPreview,
             },
           });
 
@@ -270,27 +383,76 @@ export async function runGenieTurn(params: RunGenieTurnParams): Promise<RunGenie
             name: call.name,
             args: argsSummary,
             ok: false,
-            errorCode: "CONFIRMATION_REQUIRED",
+            errorCode: blockCode,
           });
           storedToolResults.push({
             toolName: call.name,
             ok: false,
-            errorCode: "CONFIRMATION_REQUIRED",
+            errorCode: blockCode,
           });
           emit({
             type: "tool_result",
             toolName: call.name,
             ok: false,
-            errorCode: "CONFIRMATION_REQUIRED",
+            errorCode: blockCode,
           });
           toolResponses.push({
             name: call.name,
             response: wrapUntrustedToolResponse(call.name, false, {
-              error: { code: "CONFIRMATION_REQUIRED", message: blockReason },
+              error: { code: blockCode, message: blockReason },
             }),
           });
           continue;
         }
+
+        // Substitute the exact server-retained confirmation ID ONLY for placeholders
+        // so explicit forged/cross-user tokens still hit backend HMAC/ownership checks.
+        if (pendingLookup.status === "active") {
+          const suppliedId = call.args.confirmationId;
+          const suppliedAddress =
+            typeof call.args.deliveryAddress === "string"
+              ? call.args.deliveryAddress.trim()
+              : "";
+          effectiveArgs = {
+            ...call.args,
+            confirmationId: isConfirmationPlaceholder(suppliedId)
+              ? pendingLookup.preview.confirmationId
+              : suppliedId,
+            ...(suppliedAddress.length === 0 && pendingLookup.preview.deliveryAddress
+              ? { deliveryAddress: pendingLookup.preview.deliveryAddress }
+              : {}),
+          };
+        }
+      }
+
+      // Avoid regenerating a preview right after a successful order placement in the same turn.
+      if (call.name === "preview_order" && placedOrderThisTurn) {
+        const msg =
+          "An order was already placed successfully in this turn. Report the order details to the user instead of calling preview_order again.";
+        toolTrace.push({
+          name: call.name,
+          args: argsSummary,
+          ok: false,
+          errorCode: "ORDER_ALREADY_PLACED",
+        });
+        storedToolResults.push({
+          toolName: call.name,
+          ok: false,
+          errorCode: "ORDER_ALREADY_PLACED",
+        });
+        emit({
+          type: "tool_result",
+          toolName: call.name,
+          ok: false,
+          errorCode: "ORDER_ALREADY_PLACED",
+        });
+        toolResponses.push({
+          name: call.name,
+          response: wrapUntrustedToolResponse(call.name, false, {
+            error: { code: "ORDER_ALREADY_PLACED", message: msg },
+          }),
+        });
+        continue;
       }
 
       const execResult = await executeGenieTool({
@@ -298,7 +460,7 @@ export async function runGenieTurn(params: RunGenieTurnParams): Promise<RunGenie
         env,
         auth,
         toolName: call.name,
-        rawArgs: call.args,
+        rawArgs: effectiveArgs,
         userCoords,
         now,
       });
@@ -328,16 +490,73 @@ export async function runGenieTurn(params: RunGenieTurnParams): Promise<RunGenie
         } else if (call.name === "get_menu") {
           emit({ type: "menu", data: execResult.data });
         } else if (call.name === "add_to_cart" || call.name === "view_cart") {
-          if (call.name === "add_to_cart") mutatedCartThisTurn = true;
+          if (call.name === "add_to_cart") {
+            mutatedCartThisTurn = true;
+            clearPendingPreview(auth.userId, conversationId);
+          }
           emit({ type: "cart", data: execResult.data });
         } else if (call.name === "preview_order") {
           previewedThisTurn = true;
+          const pData = execResult.data;
+          if (
+            typeof pData.confirmationId === "string" &&
+            typeof pData.expiresAt === "string"
+          ) {
+            const restaurantObj = pData.restaurant as
+              | { id?: string; name?: string }
+              | null
+              | undefined;
+            const rawItems = Array.isArray(pData.items) ? pData.items : [];
+            savePendingPreview(
+              {
+                userId: auth.userId,
+                conversationId,
+                confirmationId: pData.confirmationId,
+                restaurantId: String(restaurantObj?.id ?? ""),
+                restaurantName: String(restaurantObj?.name ?? ""),
+                items: rawItems.map((it) => {
+                  const row = it as Record<string, unknown>;
+                  return {
+                    dishId: String(row.dishId ?? ""),
+                    name: String(row.name ?? ""),
+                    quantity: Number(row.quantity ?? 1),
+                    lineTotalInr: Number(row.lineTotalInr ?? 0),
+                  };
+                }),
+                totalInr: Number(pData.totalInr ?? 0),
+                budgetInr:
+                  typeof pData.budgetInr === "number" ? pData.budgetInr : null,
+                deliveryAddress:
+                  typeof pData.deliveryAddress === "string" &&
+                  pData.deliveryAddress.trim().length > 0
+                    ? pData.deliveryAddress.trim()
+                    : null,
+                requiresAdditionalConfirmation: Boolean(
+                  pData.requiresAdditionalConfirmation,
+                ),
+                requiresHighValueConfirmation: Boolean(
+                  pData.requiresHighValueConfirmation,
+                ),
+                exceedsProfileBudget: Boolean(pData.exceedsProfileBudget),
+                additionalConfirmationReason:
+                  typeof pData.additionalConfirmationReason === "string"
+                    ? pData.additionalConfirmationReason
+                    : null,
+                expiresAt: pData.expiresAt,
+              },
+              now ? now() : new Date(),
+            );
+          }
           emit({ type: "preview", data: execResult.data });
         } else if (
           call.name === "place_order" ||
           call.name === "track_order" ||
           call.name === "cancel_order"
         ) {
+          if (call.name === "place_order") {
+            placedOrderThisTurn = true;
+            clearPendingPreview(auth.userId, conversationId);
+          }
           emit({ type: "order", data: execResult.data });
         }
 
@@ -358,6 +577,14 @@ export async function runGenieTurn(params: RunGenieTurnParams): Promise<RunGenie
           response: wrapUntrustedToolResponse(call.name, true, execResult.data, extraNote),
         });
       } else {
+        if (
+          call.name === "place_order" &&
+          execResult.errorCode &&
+          INVALID_CONFIRMATION_ERROR_CODES.has(execResult.errorCode)
+        ) {
+          previewInvalidatedThisTurn = true;
+          clearPendingPreview(auth.userId, conversationId);
+        }
         toolResponses.push({
           name: call.name,
           response: wrapUntrustedToolResponse(call.name, false, {

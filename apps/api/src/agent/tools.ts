@@ -115,7 +115,7 @@ export const GENIE_TOOL_DECLARATIONS: LlmToolDeclaration[] = [
   {
     name: "place_order",
     description:
-      "Place an order ONLY after a prior preview_order AND explicit user confirmation. Set confirmHighValue=true ONLY after explicit approval for orders > ₹2,000 or exceeding budget.",
+      "Place an order ONLY after a prior preview_order AND explicit user confirmation. When an active preview is awaiting confirmation, pass confirmationId: \"LATEST_PREVIEW\" (the server securely substitutes the exact backend-issued confirmation ID). Set confirmHighValue=true ONLY after explicit approval for orders > ₹2,000 or exceeding budget.",
     parameters: {
       type: "object",
       properties: {

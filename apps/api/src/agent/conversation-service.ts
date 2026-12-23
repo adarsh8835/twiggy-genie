@@ -2,6 +2,7 @@ import type { MessageRole, Prisma, PrismaClient } from "@twiggy/db";
 import { CHAT_MAX_HISTORY_MESSAGES } from "@twiggy/shared";
 import { recordSecurityAudit } from "../commerce/audit.js";
 import { AppError } from "../errors.js";
+import { clearPendingPreview } from "./pending-preview-store.js";
 
 const SECRET_TOKEN_REGEX = /\b(tg_eval_[A-Za-z0-9_-]+|tg_cfm_[A-Za-z0-9_-]+)\b/g;
 
@@ -181,5 +182,6 @@ export async function deleteUserConversation(
     throw new AppError(403, "FORBIDDEN", "You do not have permission to delete this conversation");
   }
   await prisma.conversation.delete({ where: { id: conversationId } });
+  clearPendingPreview(userId, conversationId);
   return { deleted: true, id: conversationId };
 }
