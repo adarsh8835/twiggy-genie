@@ -22,31 +22,31 @@ export function HeroSearch() {
   return (
     <form
       onSubmit={handleSubmit}
-      className="mt-8 flex flex-col gap-2 rounded-3xl border border-[var(--border-strong)] bg-white p-2 shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:rounded-full"
+      className="mt-7 flex flex-col gap-2 rounded-2xl border border-[var(--border-strong)] bg-white p-2 shadow-[var(--shadow-card)] sm:flex-row sm:items-center"
     >
-      <div className="flex flex-1 items-center gap-2.5 px-4 py-2">
-        <Search className="h-5 w-5 shrink-0 text-[var(--accent-orange)]" />
+      <div className="flex flex-1 items-center gap-2.5 px-3 py-2">
+        <Search className="h-4.5 w-4.5 shrink-0 text-[var(--accent-orange)]" />
         <input
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search biryani, dosa, Chaat Hub, or R001..."
+          placeholder="Search restaurants, biryani, dosa, or cuisines..."
           aria-label="Search restaurants or cuisines"
-          className="w-full bg-transparent text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none sm:text-base"
+          className="w-full bg-transparent text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none"
         />
       </div>
 
       <div className="hidden h-7 w-px bg-[var(--border-warm)] sm:block" />
 
-      <label className="flex items-center gap-2 px-4 py-2 sm:py-0">
+      <label className="flex items-center gap-2 border-t border-[var(--border-warm)] px-3 pt-2.5 pb-1 sm:border-t-0 sm:py-0">
         <MapPin className="h-4 w-4 shrink-0 text-[var(--ink-muted)]" />
         <select
           value={city}
           onChange={(e) => setCity(e.target.value)}
           aria-label="Choose city"
-          className="cursor-pointer bg-transparent pr-2 text-sm font-semibold text-[var(--ink-primary)] focus:outline-none"
+          className="w-full cursor-pointer bg-transparent pr-2 text-sm font-semibold text-[var(--ink-primary)] focus:outline-none sm:w-auto"
         >
-          <option value="">All 6 cities</option>
+          <option value="">All cities</option>
           {DATASET_CITIES.map((c) => (
             <option key={c} value={c}>
               {c}
@@ -57,9 +57,9 @@ export function HeroSearch() {
 
       <button
         type="submit"
-        className="rounded-full bg-[var(--accent-orange)] px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--accent-orange-hover)]"
+        className="rounded-xl bg-[var(--accent-orange)] px-5 py-3 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[var(--accent-orange-hover)] sm:shrink-0"
       >
-        Explore food
+        Find Food
       </button>
     </form>
   );

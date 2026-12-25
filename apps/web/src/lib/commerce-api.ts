@@ -66,6 +66,13 @@ export interface ApiCartItem {
   notes: string | null;
 }
 
+export interface ApiAppliedPromotion {
+  code: string;
+  title: string;
+  shortLabel: string;
+  description: string;
+}
+
 export interface ApiCartResponse {
   restaurant: ApiCartRestaurant | null;
   items: ApiCartItem[];
@@ -73,6 +80,10 @@ export interface ApiCartResponse {
   subtotalInr: number;
   deliveryFeeInr: number;
   taxInr: number;
+  discountInr?: number;
+  promoCode?: string | null;
+  appliedPromotion?: ApiAppliedPromotion | null;
+  promoError?: string | null;
   totalInr: number;
   budgetInr: number | null;
   exceedsBudget: boolean;
@@ -119,6 +130,8 @@ export interface ApiOrderResponse {
   subtotalInr: number;
   deliveryFeeInr: number;
   taxInr: number;
+  discountInr?: number;
+  promoCode?: string | null;
   totalInr: number;
   deliveryAddress: string;
   specialInstructions: string | null;
@@ -422,10 +435,13 @@ export async function fetchLiveMenu(
 
 export async function fetchCart(
   token: string,
-  options?: RequestOptions,
+  options?: RequestOptions & { promoCode?: string | null },
 ): Promise<ApiCartResponse> {
+  const qs = options?.promoCode?.trim()
+    ? `?promoCode=${encodeURIComponent(options.promoCode.trim().toUpperCase())}`
+    : "";
   return apiRequest<ApiCartResponse>(
-    "/api/cart",
+    `/api/cart${qs}`,
     { method: "GET", token },
     options,
   );
@@ -484,6 +500,7 @@ export async function requestOrderPreview(
   payload: {
     deliveryAddress?: string;
     specialInstructions?: string;
+    promoCode?: string;
   } = {},
   options?: RequestOptions,
 ): Promise<ApiOrderPreviewResponse> {
@@ -499,6 +516,9 @@ export async function requestOrderPreview(
         ...(payload.specialInstructions?.trim()
           ? { specialInstructions: payload.specialInstructions.trim() }
           : {}),
+        ...(payload.promoCode?.trim()
+          ? { promoCode: payload.promoCode.trim().toUpperCase() }
+          : {}),
       }),
     },
     options,
@@ -511,6 +531,7 @@ export async function placeCustomerOrder(
     confirmationId: string;
     deliveryAddress: string;
     specialInstructions?: string;
+    promoCode?: string;
     confirmHighValue?: boolean;
   },
   options?: RequestOptions,
@@ -525,6 +546,9 @@ export async function placeCustomerOrder(
         deliveryAddress: payload.deliveryAddress.trim(),
         ...(payload.specialInstructions?.trim()
           ? { specialInstructions: payload.specialInstructions.trim() }
+          : {}),
+        ...(payload.promoCode?.trim()
+          ? { promoCode: payload.promoCode.trim().toUpperCase() }
           : {}),
         confirmHighValue: payload.confirmHighValue ?? false,
       }),

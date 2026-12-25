@@ -30,6 +30,7 @@ import {
   requestOrderPreview,
   saveStoredSessionToken,
   updateCartItem,
+  type ApiAppliedPromotion,
   type ApiCartItem,
   type ApiCartRestaurant,
   type ApiOrderPreviewResponse,
@@ -44,6 +45,7 @@ export interface CartTotalsSummary {
   subtotalInr: number;
   deliveryFeeInr: number;
   taxInr: number;
+  discountInr: number;
   totalInr: number;
   highValueThresholdExceeded: boolean;
   budgetExceeded: boolean;
@@ -66,6 +68,7 @@ const EMPTY_TOTALS: CartTotalsSummary = {
   subtotalInr: 0,
   deliveryFeeInr: 0,
   taxInr: 0,
+  discountInr: 0,
   totalInr: 0,
   highValueThresholdExceeded: false,
   budgetExceeded: false,
@@ -93,6 +96,13 @@ interface CartContextValue {
   cartError: string | null;
   clearCartError: () => void;
   refreshCart: () => Promise<void>;
+
+  // Promotions state
+  promoCode: string | null;
+  appliedPromotion: ApiAppliedPromotion | null;
+  promoError: string | null;
+  applyPromoCode: (code: string) => Promise<boolean>;
+  removePromoCode: () => Promise<void>;
 
   // Order preview, placement, tracking & cancellation
   preview: ApiOrderPreviewResponse | null;
@@ -140,6 +150,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [subtotalInr, setSubtotalInr] = useState(0);
   const [deliveryFeeInr, setDeliveryFeeInr] = useState(0);
   const [taxInr, setTaxInr] = useState(0);
+  const [discountInr, setDiscountInr] = useState(0);
+  const [promoCode, setPromoCode] = useState<string | null>(null);
+  const [appliedPromotion, setAppliedPromotion] = useState<ApiAppliedPromotion | null>(null);
+  const [promoError, setPromoError] = useState<string | null>(null);
   const [totalInr, setTotalInr] = useState(0);
   const [budgetInr, setBudgetInr] = useState<number | null>(null);
   const [exceedsBudget, setExceedsBudget] = useState(false);
@@ -162,6 +176,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const tokenRef = useRef<string | null>(null);
   tokenRef.current = sessionToken;
+  const promoCodeRef = useRef<string | null>(null);
+  promoCodeRef.current = promoCode;
 
   const applyCart = useCallback((data: Awaited<ReturnType<typeof fetchCart>>) => {
     setRestaurant(data.restaurant);
@@ -169,6 +185,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setSubtotalInr(data.subtotalInr);
     setDeliveryFeeInr(data.deliveryFeeInr);
     setTaxInr(data.taxInr);
+    setDiscountInr(data.discountInr ?? 0);
+    setAppliedPromotion(data.appliedPromotion ?? null);
+    setPromoError(data.promoError ?? null);
+    if (data.promoCode) {
+      setPromoCode(data.promoCode);
+    } else if (data.promoError) {
+      setPromoCode(null);
+    }
     setTotalInr(data.totalInr);
     setBudgetInr(data.budgetInr);
     setExceedsBudget(data.exceedsBudget);
@@ -184,6 +208,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setSubtotalInr(0);
     setDeliveryFeeInr(0);
     setTaxInr(0);
+    setDiscountInr(0);
+    setPromoCode(null);
+    setAppliedPromotion(null);
+    setPromoError(null);
     setTotalInr(0);
     setBudgetInr(null);
     setExceedsBudget(false);
@@ -256,7 +284,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (saved && tokenRef.current) {
-        void fetchCart(saved)
+        void fetchCart(saved, { promoCode: promoCodeRef.current })
           .then((cart) => applyCart(cart))
           .catch((error) => {
             if (error instanceof CommerceApiError && error.status === 401) {
@@ -280,7 +308,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     if (!token) return;
     setCartLoading(true);
     try {
-      const cart = await fetchCart(token);
+      const cart = await fetchCart(token, { promoCode: promoCodeRef.current });
       applyCart(cart);
       setCartError(null);
     } catch (error) {
@@ -297,6 +325,67 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setCartLoading(false);
     }
   }, [applyCart, handleAuthExpiry]);
+
+  const applyPromoCode = useCallback(
+    async (rawCode: string): Promise<boolean> => {
+      const normalized = rawCode.trim().toUpperCase();
+      if (!normalized) {
+        setPromoError("Please enter a promo code.");
+        return false;
+      }
+      const token = tokenRef.current ?? loadStoredSessionToken();
+      if (!token) {
+        setPromoError("Set your dietary profile first to apply an offer.");
+        setIsDrawerOpen(true);
+        return false;
+      }
+      setCartLoading(true);
+      setPromoError(null);
+      try {
+        const cart = await fetchCart(token, { promoCode: normalized });
+        applyCart(cart);
+        setPreview(null); // Re-preview with new promo before placing order
+        if (cart.appliedPromotion && (cart.discountInr ?? 0) > 0) {
+          setPromoCode(cart.appliedPromotion.code);
+          setToastMessage(`Offer ${cart.appliedPromotion.code} applied! Saved ₹${cart.discountInr}`);
+          return true;
+        }
+        return false;
+      } catch (error) {
+        if (error instanceof CommerceApiError && error.status === 401) {
+          handleAuthExpiry();
+          return false;
+        }
+        setPromoError(
+          error instanceof CommerceApiError
+            ? error.message
+            : "Could not validate promo code right now.",
+        );
+        return false;
+      } finally {
+        setCartLoading(false);
+      }
+    },
+    [applyCart, handleAuthExpiry],
+  );
+
+  const removePromoCode = useCallback(async () => {
+    setPromoCode(null);
+    setAppliedPromotion(null);
+    setPromoError(null);
+    setPreview(null);
+    const token = tokenRef.current ?? loadStoredSessionToken();
+    if (!token) return;
+    setCartLoading(true);
+    try {
+      const cart = await fetchCart(token, { promoCode: null });
+      applyCart(cart);
+    } catch {
+      // Keep cleared state gracefully
+    } finally {
+      setCartLoading(false);
+    }
+  }, [applyCart]);
 
   const executeAddDish = useCallback(
     async (
@@ -533,6 +622,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         const result = await requestOrderPreview(token, {
           deliveryAddress,
           specialInstructions,
+          ...(promoCodeRef.current ? { promoCode: promoCodeRef.current } : {}),
         });
         setPreview(result);
         applyCart(result);
@@ -590,11 +680,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
           confirmationId: preview.confirmationId,
           deliveryAddress: trimmedAddress,
           specialInstructions: params.specialInstructions,
+          ...(preview.promoCode ? { promoCode: preview.promoCode } : {}),
           confirmHighValue: params.confirmHighValue,
         });
         setActiveOrder(placed);
         setRecentOrders(recordRecentOrder(placed));
         setPreview(null);
+        setPromoCode(null);
+        setAppliedPromotion(null);
+        setPromoError(null);
         const refreshed = await fetchCart(token);
         applyCart(refreshed);
         setToastMessage(`Order ${placed.orderNumber} placed!`);
@@ -706,6 +800,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       subtotalInr,
       deliveryFeeInr,
       taxInr,
+      discountInr,
       totalInr,
       highValueThresholdExceeded: requiresHighValue,
       budgetExceeded: exceedsBudget,
@@ -715,6 +810,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [
     budgetInr,
     deliveryFeeInr,
+    discountInr,
     estimatedDeliveryMinutes,
     exceedsBudget,
     items,
@@ -742,6 +838,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
       cartError,
       clearCartError: () => setCartError(null),
       refreshCart,
+      promoCode,
+      appliedPromotion,
+      promoError,
+      applyPromoCode,
+      removePromoCode,
       preview,
       activeOrder,
       recentOrders,
@@ -782,6 +883,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
       pendingDishId,
       cartError,
       refreshCart,
+      promoCode,
+      appliedPromotion,
+      promoError,
+      applyPromoCode,
+      removePromoCode,
       preview,
       activeOrder,
       recentOrders,

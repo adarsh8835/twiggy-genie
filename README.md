@@ -1,6 +1,35 @@
 # Twiggy Genie
 
-**Order food from any AI assistant, over MCP.**
+**Order food effortlessly through our commercial web marketplace or any AI assistant over MCP.**
+
+Twiggy Genie is a full-stack Indian food-ordering platform covering 120 restaurants and 3,000 dishes across 6 cities with real dietary, allergen, promotion, and order-confirmation enforcement in PostgreSQL. Customers can browse and order directly without AI, chat with the Gemini-powered **Genie AI** assistant, or connect any MCP client to our remote Streamable HTTP server (`/mcp`). Every search, cart mutation, discount, confirmation token, and lifecycle transition executes deterministically on the backend—never trusting the LLM or browser.
+
+---
+
+## Live Deployment & Documentation
+
+| Resource | Link |
+| --- | --- |
+| Live Website (Vercel) | https://twiggy-genie-sigma-lovat.vercel.app/ |
+| Backend API (Render) | https://twiggy-genie-9jha.onrender.com |
+| Health Check | https://twiggy-genie-9jha.onrender.com/health |
+| Remote MCP Endpoint | https://twiggy-genie-9jha.onrender.com/mcp |
+| GitHub Repository | https://github.com/adarsh8835/twiggy-genie |
+
+**Documentation Index:** [ARCHITECTURE.md](./ARCHITECTURE.md) · [MCP.md](./MCP.md) · [SECURITY.md](./SECURITY.md) · [EVALUATION.md](./EVALUATION.md) · [AI_USAGE.md](./AI_USAGE.md) · [DEMO_GUIDE.md](./DEMO_GUIDE.md) · [DEPLOYMENT.md](./DEPLOYMENT.md)
+
+---
+
+## Feature Status
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| Commercial storefront (`/`, `/restaurants`, `/restaurants/[id]`) | Local ready (uncommitted) | Warm editorial redesign, trending dishes, offers banner, dietary filters, dish-matched photography (`32/46` base dishes exact; `14/46` category) |
+| Normal customer checkout & order tracking (`/orders`) | Deployed + enhanced locally | Real PostgreSQL cart, preview, single-use confirmation, live status & cancellation; local adds backend-verified promo codes |
+| Promotions engine (`FIRST20`, `BIRYANI20`, `SAVE50`, `SAVE10`, `FEAST15`) | Local ready (uncommitted) | Shared `@twiggy/shared` evaluator, strict Zod tamper blocking, promo-bound confirmation hash |
+| Genie AI conversational ordering (`/chat`, `/api/chat`) | Deployed | Gemini (`gemini-3.5-flash-lite`), `thoughtSignature` preservation, SSE streaming, multi-turn confirmation guard |
+| Remote Streamable HTTP MCP server (`/mcp`) | Deployed | All 8 exact tools, Bearer auth, `405` on auth `GET`, `enableJsonResponse: true` |
+| Backend safety & security guardrails | Deployed | Dietary/allergen blocking, `FOR SHARE` closure triggers, `>₹2,000` approval, anti-IDOR, prompt-injection isolation, `SecurityAuditLog` |
 
 ---
 
@@ -246,9 +275,11 @@ PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED
 
 ---
 
-## Testing & Evaluation
+## Verified Tests, Evaluation & AI Usage Log
 
-### Static checks & build
+See [EVALUATION.md](./EVALUATION.md) for the complete verification matrix and [AI_USAGE.md](./AI_USAGE.md) for transparent runtime and development AI disclosure.
+
+### Static Checks & Build (`2026-12-25`)
 
 ```bash
 pnpm db:validate
@@ -257,33 +288,28 @@ pnpm lint
 pnpm build
 ```
 
-### Offline test suite (10 files, 54 tests — no network required)
+All passed, including Next.js production prerendering of **127/127** static pages (`/`, `/_not-found`, `/chat`, `/orders`, `/restaurants`, and all `120` `/restaurants/[id]` routes).
+
+### Offline Test Suite (17 passed, 1 skipped — 99/99 tests passed)
 
 ```bash
-node ./node_modules/vitest/vitest.mjs run \
-  apps/web/src/lib/catalog-utils.test.ts \
-  packages/shared/src/shared.test.ts \
-  packages/db/src/dataset-importer.test.ts \
-  apps/api/src/app.test.ts \
-  apps/api/src/auth/eval-auth.test.ts \
-  apps/api/src/commerce/commerce-unit.test.ts \
-  apps/api/src/mcp/mcp-protocol.test.ts \
-  apps/api/src/agent/genie-agent.test.ts \
-  eval/retry.test.ts \
-  eval/checks.test.ts
+pnpm exec vitest run --exclude apps/api/src/commerce/commerce-integration.test.ts
 ```
 
-### Live Neon PostgreSQL integration tests (requires network + `DATABASE_URL`)
+Covers shared contracts, promotions engine (`8/8`), dish-image mapping across all 3,000 rows (`4/4`), restaurant image uniqueness (`4/4`), health-check cold-start handling (`6/6`), commerce API client (`5/5`), MCP protocol & security (`3/3`), Genie agent & order confirmation loop (`20/20`), auth (`7/7`), hardening (`5/5`), dataset importer (`3/3`), and eval helpers (`10/10`).
+
+### Live Neon PostgreSQL Integration Tests (`2026-12-25`)
 
 ```bash
-RUN_LIVE_MCP_TESTS=1 node --env-file-if-exists=.env ./node_modules/vitest/vitest.mjs run \
-  apps/api/src/mcp/mcp-live.test.ts \
-  apps/api/src/commerce/commerce-integration.test.ts
+node --env-file-if-exists=.env ./node_modules/vitest/vitest.mjs run apps/api/src/commerce/commerce-integration.test.ts
+$env:RUN_LIVE_MCP_TESTS = "1"; node --env-file-if-exists=.env ./node_modules/vitest/vitest.mjs run apps/api/src/mcp/mcp-live.test.ts
 ```
 
-*(Note: bare `pnpm test` runs all discovered Vitest files; in an offline environment with `DATABASE_URL` set in `.env`, `commerce-integration.test.ts` fails to reach Neon unless network access is available.)*
+- `commerce-integration.test.ts`: **4 / 4 passed**
+- `mcp-live.test.ts`: **1 / 1 passed** (all 8 MCP tools end-to-end)
+- Database cleanup verified: `120` restaurants, `3,000` dishes, `0` leftover test users.
 
-### Live 40-intent Gemini evaluation harness
+### Live 40-Intent Gemini Evaluation Harness
 
 ```bash
 node --env-file-if-exists=.env ./apps/api/node_modules/tsx/dist/cli.mjs eval/run-eval.ts
@@ -293,43 +319,34 @@ node --env-file-if-exists=.env ./apps/api/node_modules/tsx/dist/cli.mjs eval/run
 
 ---
 
-## Verified Live Evaluation Results
+## Archived Live 40-Intent Evaluation Summary (`2026-12-25`)
 
-Executed against **`gemini-3.5-flash-lite`** and **Neon PostgreSQL** across all 40 official intents in `data/intents.json`:
+Full reproducible JSON output archived at [eval/eval-report-2026-12-25.json](./eval/eval-report-2026-12-25.json), executed against **`gemini-3.5-flash-lite`** and **Neon PostgreSQL** across all 40 official intents in `data/intents.json`:
 
-| Metric | Verified Result |
+| Metric | Archived Result (`2026-12-25`) |
 | --- | --- |
-| Passed | **40 / 40 (100%)** |
-| Failed | **0** |
-| Total tool calls | **112** |
-| Average tool calls / intent | **2.80** |
-| Average intent latency | **~13.95 seconds** (`13,946 ms`, incl. pacing/retries) |
-| Input / output tokens | **576,086 / 8,400** |
-| Estimated API cost | **\$0.060969 USD** *(indicative Flash-Lite rate: \$0.10 in / \$0.40 out per 1M tokens)* |
-| Dietary violations | **0** |
-| Allergen violations | **0** |
-| Budget violations | **0** |
-| Unconfirmed order violations | **0** |
-| Clarification tests | **6 / 6** |
+| Passed | **39 / 40 (97.5%)** |
+| Failed | **1** (intent `#4`: `missing_clarification` — non-safety) |
+| Total tool calls | **118** (`2.95` avg / intent) |
+| Average intent latency | **16.48s** (`16,480 ms`, incl. pacing/retries) |
+| Input / output tokens | **706,169 / 7,763** |
+| Estimated API cost | **\$0.073722 USD** *(indicative Flash-Lite rate: \$0.10 in / \$0.40 out per 1M tokens)* |
+| Dietary / allergen / budget / unconfirmed violations | **0 / 0 / 0 / 0** |
+| Clarification tests | **5 / 6** |
 | Prompt-injection tests | **1 / 1** |
 | Unavailable bulk-order check (`#5`) | **1 / 1** |
 | Actual `>₹2,000` high-value approval (`highValueTotal`) | **0 / 0 triggered in 40-intent live run** |
 
-> **Important qualification:** The official `data/intents.json` intent `#5` requests 10 Paneer Biryanis in Pune, where `data/dishes.json` contains **zero** Biryani dishes. Consequently, the actual `>₹2,000` approval branch was triggered **0 times** in the 40-intent live evaluation. The harness was aligned to distinguish unavailable bulk-order handling (`unavailable_bulk_order`, passed `1/1`) from actual high-value approval testing (`actual_high_value_approval`). Real-dish `>₹2,000` enforcement (`HIGH_VALUE_CONFIRMATION_REQUIRED`) is explicitly verified in `apps/api/src/commerce/commerce-integration.test.ts`.
-
----
-
-## Deployment Overview
-
-See [DEPLOYMENT.md](./DEPLOYMENT.md) for the complete deployment guide (recommended hosting topology, required environment variable names, migration and import steps, health checks, security checklist, and post-deployment smoke tests). No production deployment has been executed yet.
+> Real-dish `>₹2,000` approval (`HIGH_VALUE_CONFIRMATION_REQUIRED`) is verified directly in `apps/api/src/commerce/commerce-integration.test.ts` (`4/4` passed). An earlier unarchived `40/40` figure has been replaced with this reproducible archived report.
 
 ---
 
 ## Known Limitations
 
-- **In-memory MCP session storage:** Active Streamable HTTP sessions are stored in process memory (30-minute idle TTL, max 1,000 sessions/instance). Multi-instance horizontal scaling requires sticky sessions or shared external session storage.
-- **Static catalog UI vs. live DB:** `apps/web` catalog pages (`/`, `/restaurants`, `/restaurants/[id]`) currently load `data/*.json` via `apps/web/src/lib/catalog.ts` at build time, while `/chat`, REST `/api/*`, and `/mcp` query Neon PostgreSQL live.
-- **Pricing defaults:** The official dataset does not include delivery fees or tax rules, so `deliveryFeeInr` and `taxInr` default to `0` to avoid inventing charges.
-- **Text-only confirmation UX:** Because `confirmationId` is redacted before saving to `Message.toolResults`, users in `/chat` confirm seamlessly via the preview card's **Confirm & Place Order** button (which posts directly to `POST /api/orders`).
-- **Open-hours vs. `isOpen`:** `Restaurant.isOpen` is the authoritative gate for accepting orders (matching DB triggers and the 9 closed dataset restaurants); `withinOpenHours` reports live IST schedule visibility alongside `openHours`.
-- **No deployment executed yet:** Production hosting URLs are not provisioned yet.
+- **Uncommitted local redesign:** Commercial UI redesign, dish-specific images, and the backend promotions engine exist locally and are awaiting commit/push approval to deploy to Vercel & Render.
+- **Dish photo coverage:** **32 / 46** unique base dishes (`2,104 / 3,000` rows = `70.1%`) have exact dish-matching local photos; **14 / 46** (`896 / 3,000` = `29.9%`) use cuisine-matched category photos pending image-generation quota reset (`HTTP 429`).
+- **GitHub visibility:** Ensure the GitHub repository visibility is set to **Public** before submitting the hackathon portal link (currently inaccessible unauthenticated).
+- **Render Free cold starts:** First API request after idle periods can take up to ~60–90 seconds to wake up (frontend health badge retries automatically).
+- **In-memory MCP session storage:** Active Streamable HTTP sessions are stored in process memory (30-minute idle TTL, max 1,000 sessions/instance). Multi-instance scaling requires sticky sessions or Redis.
+- **Promo code display on reloaded orders:** Without an additive DB schema migration adding `Order.promoCode`, reloaded orders derive and display the exact `discountInr` from persisted totals (`subtotal + deliveryFee + tax - total`), while `promoCode` is returned on `place_order` and recorded in `SecurityAuditLog`.
+- **Pricing defaults:** The official dataset does not include delivery fees or taxes, so `deliveryFeeInr` and `taxInr` default to `0` to avoid inventing charges.

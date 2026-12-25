@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Activity, AlertCircle, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2, RefreshCw } from "lucide-react";
 import { normalizeApiBaseUrl, type HealthResponse } from "@twiggy/shared";
 import { WAKING_UP_MESSAGE, waitForApiHealth } from "@/lib/health-check";
 
@@ -68,10 +68,10 @@ export function ApiStatusBadge() {
       <div
         role="status"
         aria-live="polite"
-        className="inline-flex items-center gap-2 rounded-full border border-[var(--border-warm)] bg-[var(--bg-surface)] px-4 py-2 text-sm text-[var(--ink-secondary)]"
+        className="inline-flex items-center gap-2 rounded-lg border border-[var(--border-warm)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--ink-secondary)]"
       >
-        <Loader2 className="h-4 w-4 animate-spin text-[var(--accent-orange)]" />
-        Checking service status...
+        <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent-orange)]" />
+        Checking availability...
       </div>
     );
   }
@@ -81,34 +81,29 @@ export function ApiStatusBadge() {
       <div
         role="status"
         aria-live="polite"
-        className="inline-flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900"
+        className="inline-flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-900"
       >
-        <Loader2 className="h-4 w-4 animate-spin text-[var(--accent-orange)]" />
+        <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent-orange)]" />
         {WAKING_UP_MESSAGE}
       </div>
     );
   }
 
   if (state.kind === "offline") {
-    const message =
-      state.data?.checks.database === "disconnected"
-        ? "Database is currently unavailable."
-        : "Twiggy Genie is temporarily unavailable.";
-
     return (
       <div
         role="status"
         aria-live="polite"
-        className="inline-flex flex-wrap items-center gap-2.5 rounded-full border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900"
+        className="inline-flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-900"
       >
         <span className="inline-flex items-center gap-1.5">
-          <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
-          {message}
+          <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+          Ordering service temporarily unavailable
         </span>
         <button
           type="button"
           onClick={() => runHealthCheck(true)}
-          className="inline-flex items-center gap-1 rounded-full border border-amber-400 bg-white px-2.5 py-0.5 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100"
+          className="inline-flex items-center gap-1 rounded-md border border-amber-400 bg-white px-2 py-0.5 text-[11px] font-semibold text-amber-900 transition-colors hover:bg-amber-100"
         >
           <RefreshCw className="h-3 w-3" />
           Retry
@@ -121,17 +116,10 @@ export function ApiStatusBadge() {
     <div
       role="status"
       aria-live="polite"
-      className="inline-flex flex-wrap items-center gap-3 rounded-full border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-900"
+      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-900"
     >
-      <span className="inline-flex items-center gap-1.5 font-medium">
-        <Activity className="h-4 w-4 text-emerald-600" />
-        API: {state.data.status}
-      </span>
-      <span className="text-emerald-300">|</span>
-      <span className="inline-flex items-center gap-1.5">
-        <ShieldCheck className="h-4 w-4 text-emerald-600" />
-        Database: {state.data.checks.database}
-      </span>
+      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+      Online &amp; accepting orders
     </div>
   );
 }

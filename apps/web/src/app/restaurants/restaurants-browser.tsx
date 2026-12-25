@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { RotateCcw, Search, SlidersHorizontal, Utensils } from "lucide-react";
+import { Leaf, RotateCcw, Search, SlidersHorizontal, Utensils } from "lucide-react";
 import { useCart } from "@/components/cart-provider";
 import { RestaurantCard } from "@/components/restaurant-card";
+import type { RestaurantDietaryMeta } from "@/lib/catalog";
 import { fetchLiveRestaurants } from "@/lib/commerce-api";
 import {
   DATASET_CITIES,
@@ -13,15 +14,18 @@ import {
 } from "@/lib/catalog-utils";
 
 type SortOption = "rating" | "name" | "price_asc";
+type DietaryFilter = "all" | "veg" | "jain" | "egg";
 
 interface RestaurantsBrowserProps {
   restaurants: DatasetRestaurant[];
   cuisines: string[];
+  dietaryMetaMap: Record<string, RestaurantDietaryMeta>;
 }
 
 export function RestaurantsBrowser({
   restaurants,
   cuisines,
+  dietaryMetaMap,
 }: RestaurantsBrowserProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -30,6 +34,7 @@ export function RestaurantsBrowser({
   const [query, setQuery] = useState(searchParams.get("q") ?? "");
   const [city, setCity] = useState(searchParams.get("city") ?? "");
   const [cuisine, setCuisine] = useState(searchParams.get("cuisine") ?? "");
+  const [dietary, setDietary] = useState<DietaryFilter>("all");
   const [priceBand, setPriceBand] = useState<string>(searchParams.get("price") ?? "");
   const [openOnly, setOpenOnly] = useState(searchParams.get("open") === "true");
   const [sortBy, setSortBy] = useState<SortOption>("rating");
@@ -37,7 +42,7 @@ export function RestaurantsBrowser({
     Record<string, { is_open: boolean; rating: number; open_hours: string }>
   >({});
 
-  // Sync live open/closed status and ratings from GET /api/restaurants (gracefully falls back to SSG data during cold starts)
+  // Sync live open/closed status and ratings from GET /api/restaurants
   useEffect(() => {
     const controller = new AbortController();
     async function syncLiveStatus() {
@@ -106,6 +111,7 @@ export function RestaurantsBrowser({
     setQuery("");
     setCity("");
     setCuisine("");
+    setDietary("all");
     setPriceBand("");
     setOpenOnly(false);
     setSortBy("rating");
@@ -119,12 +125,20 @@ export function RestaurantsBrowser({
       if (cuisine && r.cuisine !== cuisine) return false;
       if (priceBand && String(r.price_band) !== priceBand) return false;
       if (openOnly && !r.is_open) return false;
+
+      if (dietary !== "all") {
+        const meta = dietaryMetaMap[r.id];
+        if (!meta) return false;
+        if (dietary === "veg" && !meta.hasVeg) return false;
+        if (dietary === "jain" && !meta.hasJain) return false;
+        if (dietary === "egg" && !meta.hasEgg) return false;
+      }
+
       if (normalizedQuery) {
         const match =
           r.name.toLowerCase().includes(normalizedQuery) ||
           r.cuisine.toLowerCase().includes(normalizedQuery) ||
-          r.city.toLowerCase().includes(normalizedQuery) ||
-          r.id.toLowerCase().includes(normalizedQuery);
+          r.city.toLowerCase().includes(normalizedQuery);
         if (!match) return false;
       }
       return true;
@@ -139,18 +153,20 @@ export function RestaurantsBrowser({
       sorted.sort((a, b) => a.price_band - b.price_band || b.rating - a.rating);
     }
     return sorted;
-  }, [effectiveRestaurants, query, city, cuisine, priceBand, openOnly, sortBy]);
+  }, [effectiveRestaurants, dietaryMetaMap, query, city, cuisine, dietary, priceBand, openOnly, sortBy]);
 
-  const hasActiveFilters = Boolean(query.trim() || city || cuisine || priceBand || openOnly);
+  const hasActiveFilters = Boolean(
+    query.trim() || city || cuisine || dietary !== "all" || priceBand || openOnly,
+  );
   const openCount = useMemo(() => filtered.filter((r) => r.is_open).length, [filtered]);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* Search + filter toolbar */}
-      <div className="card-surface space-y-5 rounded-3xl p-5 sm:p-6">
+      <div className="card-surface space-y-4 rounded-2xl p-4 sm:p-5">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-4 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-[var(--accent-orange)]" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--accent-orange)]" />
             <input
               type="search"
               value={query}
@@ -159,13 +175,13 @@ export function RestaurantsBrowser({
                 setQuery(value);
                 syncUrl({ q: value, city, cuisine, price: priceBand, open: openOnly });
               }}
-              placeholder="Search restaurant name, cuisine, city, or ID (e.g. R001)..."
+              placeholder="Search restaurant name, cuisine, or city..."
               aria-label="Search restaurants"
-              className="w-full rounded-full border border-[var(--border-strong)] bg-[var(--bg-cream)] py-3 pl-11 pr-4 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-orange)] focus:outline-none"
+              className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-cream)] py-2.5 pl-10 pr-4 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-orange)] focus:outline-none"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <select
               aria-label="Filter by price band"
               value={priceBand}
@@ -174,7 +190,7 @@ export function RestaurantsBrowser({
                 setPriceBand(value);
                 syncUrl({ q: query, city, cuisine, price: value, open: openOnly });
               }}
-              className="cursor-pointer rounded-full border border-[var(--border-strong)] bg-white px-4 py-2.5 text-xs font-semibold text-[var(--ink-primary)] focus:border-[var(--accent-orange)] focus:outline-none"
+              className="cursor-pointer rounded-xl border border-[var(--border-strong)] bg-white px-3.5 py-2 text-xs font-semibold text-[var(--ink-primary)] focus:border-[var(--accent-orange)] focus:outline-none"
             >
               <option value="">All prices</option>
               <option value="1">{formatPriceBand(1)} · Budget</option>
@@ -182,7 +198,7 @@ export function RestaurantsBrowser({
               <option value="3">{formatPriceBand(3)} · Upscale</option>
             </select>
 
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[var(--border-strong)] bg-white px-4 py-2.5 text-xs font-semibold text-[var(--ink-primary)]">
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-strong)] bg-white px-3.5 py-2 text-xs font-semibold text-[var(--ink-primary)]">
               <input
                 type="checkbox"
                 checked={openOnly}
@@ -193,10 +209,10 @@ export function RestaurantsBrowser({
                 }}
                 className="h-3.5 w-3.5 rounded accent-[var(--accent-orange)]"
               />
-              Open now only
+              Open now
             </label>
 
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-white px-3.5 py-2.5 text-xs">
+            <div className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-white px-3 py-2 text-xs">
               <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
               <select
                 aria-label="Sort restaurants"
@@ -213,8 +229,8 @@ export function RestaurantsBrowser({
         </div>
 
         {/* City chips */}
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="mr-1 text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+        <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5">
+          <span className="mr-1 shrink-0 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
             City
           </span>
           <button
@@ -223,7 +239,7 @@ export function RestaurantsBrowser({
               setCity("");
               syncUrl({ q: query, city: "", cuisine, price: priceBand, open: openOnly });
             }}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+            className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
               city === ""
                 ? "bg-[var(--ink-primary)] text-white"
                 : "bg-[var(--bg-cream)] text-[var(--ink-secondary)] hover:bg-[var(--bg-cream-deep)]"
@@ -239,7 +255,7 @@ export function RestaurantsBrowser({
                 setCity(c);
                 syncUrl({ q: query, city: c, cuisine, price: priceBand, open: openOnly });
               }}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+              className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 city === c
                   ? "bg-[var(--accent-orange)] text-white"
                   : "bg-[var(--bg-cream)] text-[var(--ink-secondary)] hover:bg-[var(--bg-cream-deep)]"
@@ -251,8 +267,8 @@ export function RestaurantsBrowser({
         </div>
 
         {/* Cuisine chips */}
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="mr-1 text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+        <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5">
+          <span className="mr-1 shrink-0 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
             Cuisine
           </span>
           <button
@@ -261,7 +277,7 @@ export function RestaurantsBrowser({
               setCuisine("");
               syncUrl({ q: query, city, cuisine: "", price: priceBand, open: openOnly });
             }}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+            className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
               cuisine === ""
                 ? "bg-[var(--ink-primary)] text-white"
                 : "bg-[var(--bg-cream)] text-[var(--ink-secondary)] hover:bg-[var(--bg-cream-deep)]"
@@ -277,7 +293,7 @@ export function RestaurantsBrowser({
                 setCuisine(c);
                 syncUrl({ q: query, city, cuisine: c, price: priceBand, open: openOnly });
               }}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+              className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 cuisine === c
                   ? "bg-[var(--accent-orange)] text-white"
                   : "bg-[var(--bg-cream)] text-[var(--ink-secondary)] hover:bg-[var(--bg-cream-deep)]"
@@ -287,11 +303,42 @@ export function RestaurantsBrowser({
             </button>
           ))}
         </div>
+
+        {/* Dietary filter chips */}
+        <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5">
+          <span className="mr-1 shrink-0 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+            Dietary
+          </span>
+          {(
+            [
+              { value: "all", label: "Any diet" },
+              { value: "veg", label: "Has Vegetarian" },
+              { value: "jain", label: "Has Jain-friendly" },
+              { value: "egg", label: "Has Egg options" },
+            ] as const
+          ).map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              onClick={() => setDietary(option.value)}
+              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                dietary === option.value
+                  ? option.value === "jain"
+                    ? "bg-emerald-700 text-white"
+                    : "bg-[var(--ink-primary)] text-white"
+                  : "bg-[var(--bg-cream)] text-[var(--ink-secondary)] hover:bg-[var(--bg-cream-deep)]"
+              }`}
+            >
+              {option.value === "jain" && <Leaf className="h-3 w-3" />}
+              {option.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Results meta bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-[var(--ink-secondary)]">
+        <p className="text-sm text-[var(--ink-secondary)] tabular-nums">
           Showing{" "}
           <strong className="font-semibold text-[var(--ink-primary)]">
             {filtered.length}
@@ -313,7 +360,7 @@ export function RestaurantsBrowser({
 
       {/* Grid or Empty state */}
       {filtered.length === 0 ? (
-        <div className="card-surface flex flex-col items-center justify-center rounded-3xl px-6 py-16 text-center">
+        <div className="card-surface flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
           <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--accent-orange-soft)] text-[var(--accent-orange)]">
             <Utensils className="h-7 w-7" />
           </div>
@@ -321,22 +368,23 @@ export function RestaurantsBrowser({
             No matching restaurants
           </h2>
           <p className="mt-2 max-w-md text-sm text-[var(--ink-secondary)]">
-            Try clearing a filter, switching cities, or searching for another cuisine or restaurant ID.
+            Try clearing a filter, switching cities, or searching for another cuisine or dish.
           </p>
           <button
             type="button"
             onClick={clearFilters}
-            className="mt-6 rounded-full bg-[var(--accent-orange)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--accent-orange-hover)]"
+            className="mt-6 rounded-xl bg-[var(--accent-orange)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--accent-orange-hover)]"
           >
             Show all {restaurants.length} restaurants
           </button>
         </div>
       ) : (
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((restaurant, idx) => (
             <RestaurantCard
               key={restaurant.id}
               restaurant={restaurant}
+              meta={dietaryMetaMap[restaurant.id]}
               priority={idx < 3}
             />
           ))}

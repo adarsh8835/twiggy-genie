@@ -47,7 +47,11 @@ describe("restaurant-images mapping & asset uniqueness", () => {
   });
 
   it("has zero exact duplicate image files (SHA-256) in public/images", () => {
-    const files = fs.readdirSync(imagesDir).sort();
+    const files = fs
+      .readdirSync(imagesDir, { withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => entry.name)
+      .sort();
     expect(files.length).toBe(22); // hero-feast + 8 originals + 13 new cuisine variants
 
     const hashes = new Map<string, string>();
@@ -56,6 +60,21 @@ describe("restaurant-images mapping & asset uniqueness", () => {
       const hash = crypto.createHash("sha256").update(buf).digest("hex");
       expect(hashes.has(hash)).toBe(false);
       hashes.set(hash, file);
+    }
+
+    const dishesDir = path.join(imagesDir, "dishes");
+    if (fs.existsSync(dishesDir)) {
+      const dishFiles = fs
+        .readdirSync(dishesDir, { withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => entry.name)
+        .sort();
+      for (const file of dishFiles) {
+        const buf = fs.readFileSync(path.join(dishesDir, file));
+        const hash = crypto.createHash("sha256").update(buf).digest("hex");
+        expect(hashes.has(hash)).toBe(false);
+        hashes.set(hash, `dishes/${file}`);
+      }
     }
   });
 

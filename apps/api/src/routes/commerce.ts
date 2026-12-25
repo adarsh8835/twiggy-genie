@@ -3,6 +3,7 @@ import type { PrismaClient } from "@twiggy/db";
 import {
   addToCartRequestSchema,
   cancelOrderRequestSchema,
+  cartQuerySchema,
   getMenuQuerySchema,
   placeOrderRequestSchema,
   previewOrderRequestSchema,
@@ -151,7 +152,18 @@ export function createCommerceRouter({
     async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
       try {
         const db = requirePrisma(prisma);
-        const result = await viewCart(db, req.auth!, undefined, now ? now() : new Date());
+        const query = parseOrThrow(
+          cartQuerySchema,
+          req.query,
+          "Invalid cart query parameters",
+        );
+        const result = await viewCart(
+          db,
+          req.auth!,
+          undefined,
+          now ? now() : new Date(),
+          query.promoCode ?? null,
+        );
         res.setHeader("Cache-Control", "no-store");
         res.status(200).json(result);
       } catch (error) {

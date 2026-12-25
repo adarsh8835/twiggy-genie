@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { APP_NAME, APP_TAGLINE } from "@twiggy/shared";
+import { APP_NAME } from "@twiggy/shared";
 import { CartProvider } from "@/components/cart-provider";
 import { CartDrawer } from "@/components/cart-drawer";
 import { Footer } from "@/components/footer";
@@ -7,9 +7,9 @@ import { Navbar } from "@/components/navbar";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: `${APP_NAME} — ${APP_TAGLINE}`,
+  title: `${APP_NAME} — Fresh Indian food, ordered effortlessly`,
   description:
-    "Discover 120 restaurants and 3,000 dishes across 6 Indian cities with transparent dietary, allergen, spice, and budget visibility.",
+    "Order from 120 top-rated restaurants and 3,000 dishes across Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, and Pune with clear dietary and allergen choices.",
 };
 
 export default function RootLayout({
@@ -22,7 +22,7 @@ export default function RootLayout({
       <body className="flex min-h-screen flex-col antialiased">
         <CartProvider>
           <Navbar />
-          <div className="flex-1">{children}</div>
+          <div className="flex-1 pb-20 md:pb-0">{children}</div>
           <Footer />
           <CartDrawer />
         </CartProvider>

@@ -208,10 +208,25 @@ export const updateCartItemQuantitySchema = z
 
 export type UpdateCartItemQuantityRequest = z.infer<typeof updateCartItemQuantitySchema>;
 
+export const promoCodeSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(32)
+  .regex(/^[A-Za-z0-9_-]+$/, "promoCode may only contain letters, numbers, hyphens, and underscores")
+  .transform((val) => val.toUpperCase());
+
+export const cartQuerySchema = z.object({
+  promoCode: promoCodeSchema.optional(),
+});
+
+export type CartQuery = z.infer<typeof cartQuerySchema>;
+
 export const previewOrderRequestSchema = z
   .object({
     deliveryAddress: z.string().trim().min(1).max(300).optional(),
     specialInstructions: z.string().trim().max(300).optional(),
+    promoCode: promoCodeSchema.optional(),
     userLat: z.number().min(-90).max(90).optional(),
     userLng: z.number().min(-180).max(180).optional(),
   })
@@ -224,6 +239,7 @@ export const placeOrderRequestSchema = z
     confirmationId: z.string().trim().min(1).max(200),
     deliveryAddress: z.string().trim().min(1, "deliveryAddress is required").max(300),
     specialInstructions: z.string().trim().max(300).optional(),
+    promoCode: promoCodeSchema.optional(),
     confirmHighValue: z.boolean().default(false),
     userLat: z.number().min(-90).max(90).optional(),
     userLng: z.number().min(-180).max(180).optional(),

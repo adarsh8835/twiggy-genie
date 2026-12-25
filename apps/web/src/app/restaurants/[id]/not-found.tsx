@@ -11,13 +11,11 @@ export default function RestaurantNotFound() {
         Restaurant not found
       </h1>
       <p className="mt-3 text-sm text-[var(--ink-secondary)]">
-        Valid restaurant IDs in the official dataset range from{" "}
-        <span className="font-mono font-semibold text-[var(--ink-primary)]">R001</span> to{" "}
-        <span className="font-mono font-semibold text-[var(--ink-primary)]">R120</span>.
+        We couldn&apos;t find this restaurant. It may have moved or the link may be incorrect.
       </p>
       <Link
         href="/restaurants"
-        className="mt-7 rounded-full bg-[var(--accent-orange)] px-6 py-3 text-sm font-semibold text-white hover:bg-[var(--accent-orange-hover)]"
+        className="mt-7 rounded-xl bg-[var(--accent-orange)] px-6 py-3 text-sm font-semibold text-white hover:bg-[var(--accent-orange-hover)]"
       >
         Browse all restaurants
       </Link>

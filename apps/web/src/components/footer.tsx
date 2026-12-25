@@ -1,15 +1,26 @@
 import Link from "next/link";
 import { Sparkles } from "lucide-react";
-import { APP_NAME, APP_TAGLINE, MCP_TOOL_NAMES } from "@twiggy/shared";
+import { APP_NAME } from "@twiggy/shared";
 import { DATASET_CITIES } from "@/lib/catalog-utils";
 import { ApiStatusBadge } from "./api-status-badge";
 
+const FOOTER_CUISINES = [
+  "South Indian",
+  "North Indian",
+  "Biryani",
+  "Chinese",
+  "Street Food",
+  "Healthy",
+  "Seafood",
+  "Desserts",
+];
+
 export function Footer() {
   return (
-    <footer className="mt-20 border-t border-[var(--border-warm)] bg-[var(--bg-cream-deep)]/65">
-      <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
-        <div className="grid gap-10 md:grid-cols-4">
-          <div className="md:col-span-2">
+    <footer className="mt-16 border-t border-[var(--border-warm)] bg-[var(--bg-cream-deep)]/60">
+      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="lg:col-span-1">
             <Link href="/" className="inline-flex items-center gap-2.5">
               <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent-orange)] text-white">
                 <Sparkles className="h-4 w-4" />
@@ -18,17 +29,17 @@ export function Footer() {
                 {APP_NAME}
               </span>
             </Link>
-            <p className="mt-3 max-w-md text-sm leading-relaxed text-[var(--ink-secondary)]">
-              {APP_TAGLINE} AI-powered food ordering with Gemini conversational chat, 8 remote MCP tools, dietary and allergen safety checks, and explicit order confirmation across 120 restaurants, 3,000 dishes, and 6 cities.
+            <p className="mt-3 text-sm leading-relaxed text-[var(--ink-secondary)]">
+              Order fresh Indian and global dishes across 6 cities with clear dietary, allergen, and price transparency on every menu.
             </p>
-            <div className="mt-5">
+            <div className="mt-4">
               <ApiStatusBadge />
             </div>
           </div>
 
           <div>
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
-              Explore Cities
+              Cities We Serve
             </h2>
             <ul className="mt-3 space-y-2 text-sm text-[var(--ink-secondary)]">
               {DATASET_CITIES.map((city) => (
@@ -46,29 +57,57 @@ export function Footer() {
 
           <div>
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
-              Remote MCP Tools
+              Popular Cuisines
             </h2>
-            <ul className="mt-3 flex flex-wrap gap-1.5">
-              {MCP_TOOL_NAMES.map((tool) => (
-                <li
-                  key={tool}
-                  className="rounded-md border border-[var(--border-strong)] bg-white/80 px-2 py-1 font-mono text-[11px] text-[var(--ink-primary)]"
-                >
-                  {tool}
+            <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm text-[var(--ink-secondary)]">
+              {FOOTER_CUISINES.map((cuisine) => (
+                <li key={cuisine}>
+                  <Link
+                    href={`/restaurants?cuisine=${encodeURIComponent(cuisine)}`}
+                    className="transition-colors hover:text-[var(--accent-orange)]"
+                  >
+                    {cuisine}
+                  </Link>
                 </li>
               ))}
             </ul>
           </div>
+
+          <div>
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
+              Quick Links
+            </h2>
+            <ul className="mt-3 space-y-2 text-sm text-[var(--ink-secondary)]">
+              <li>
+                <Link href="/restaurants" className="transition-colors hover:text-[var(--accent-orange)]">
+                  Browse Restaurants
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/restaurants?open=true"
+                  className="transition-colors hover:text-[var(--accent-orange)]"
+                >
+                  Open Now
+                </Link>
+              </li>
+              <li>
+                <Link href="/orders" className="transition-colors hover:text-[var(--accent-orange)]">
+                  Track Your Order
+                </Link>
+              </li>
+              <li>
+                <Link href="/chat" className="transition-colors hover:text-[var(--accent-orange)]">
+                  Ask Genie AI
+                </Link>
+              </li>
+            </ul>
+          </div>
         </div>
 
-        <div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-[var(--border-warm)] pt-6 text-xs text-[var(--ink-muted)] sm:flex-row sm:items-center">
-          <p>
-            Twiggy Genie · Live · Gemini AI &amp; Remote MCP
-          </p>
-          <p>
-            Original IDs preserved: <span className="font-mono">R001–R120</span> ·{" "}
-            <span className="font-mono">D0001–D3000</span>
-          </p>
+        <div className="mt-10 flex flex-col items-start justify-between gap-2 border-t border-[var(--border-warm)] pt-6 text-xs text-[var(--ink-muted)] sm:flex-row sm:items-center">
+          <p>© {new Date().getFullYear()} {APP_NAME}. All rights reserved.</p>
+          <p>120 restaurants · 3,000 dishes · 6 Indian cities</p>
         </div>
       </div>
     </footer>

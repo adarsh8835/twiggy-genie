@@ -1,9 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { AlertCircle, RotateCcw } from "lucide-react";
 
 export default function GlobalError({
-  error,
   reset,
 }: {
   error: Error & { digest?: string };
@@ -18,16 +18,24 @@ export default function GlobalError({
         Something went wrong
       </h1>
       <p className="mt-2 text-sm text-[var(--ink-secondary)]">
-        {error.message || "An unexpected error occurred while loading this page."}
+        We couldn&apos;t load this page right now. Please try again or return to the homepage.
       </p>
-      <button
-        type="button"
-        onClick={reset}
-        className="mt-6 inline-flex items-center gap-2 rounded-full bg-[var(--accent-orange)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--accent-orange-hover)]"
-      >
-        <RotateCcw className="h-4 w-4" />
-        Try again
-      </button>
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+        <button
+          type="button"
+          onClick={reset}
+          className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent-orange)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--accent-orange-hover)]"
+        >
+          <RotateCcw className="h-4 w-4" />
+          Try again
+        </button>
+        <Link
+          href="/"
+          className="rounded-xl border border-[var(--border-strong)] bg-white px-5 py-2.5 text-sm font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-orange)]"
+        >
+          Back to Home
+        </Link>
+      </div>
     </main>
   );
 }

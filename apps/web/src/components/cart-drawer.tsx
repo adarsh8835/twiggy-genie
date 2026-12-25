@@ -12,6 +12,7 @@ import {
   RefreshCw,
   ShieldCheck,
   ShoppingBag,
+  Tag,
   Trash2,
   Wallet,
   X,
@@ -22,6 +23,7 @@ import {
   DATASET_CITIES,
   DIET_OPTIONS,
   HIGH_VALUE_ORDER_THRESHOLD_INR,
+  PROMOTIONS,
   type DatasetAllergen,
   type DatasetCity,
   type DietOption,
@@ -30,6 +32,14 @@ import { formatAllergenLabel, formatInr } from "@/lib/catalog-utils";
 import { useCart } from "./cart-provider";
 
 const LIFECYCLE_STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
+
+const STEP_LABELS: Record<string, string> = {
+  PLACED: "Placed",
+  ACCEPTED: "Accepted",
+  PREPARING: "Preparing",
+  OUT_FOR_DELIVERY: "On the way",
+  DELIVERED: "Delivered",
+};
 
 export function CartDrawer() {
   const {
@@ -48,6 +58,11 @@ export function CartDrawer() {
     cartError,
     clearCartError,
     refreshCart,
+    promoCode,
+    appliedPromotion,
+    promoError,
+    applyPromoCode,
+    removePromoCode,
     preview,
     activeOrder,
     checkoutBusy,
@@ -78,6 +93,7 @@ export function CartDrawer() {
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [specialInstructions, setSpecialInstructions] = useState("");
   const [confirmHighValue, setConfirmHighValue] = useState(false);
+  const [promoInput, setPromoInput] = useState("");
 
   const dialogRef = useRef<HTMLDialogElement>(null);
   const switchDialogRef = useRef<HTMLDialogElement>(null);
@@ -414,13 +430,13 @@ export function CartDrawer() {
                         return (
                           <span
                             key={step}
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
                               idx <= cur
                                 ? "bg-emerald-700 text-white"
                                 : "bg-white text-emerald-900/60"
                             }`}
                           >
-                            {step}
+                            {STEP_LABELS[step] ?? step}
                           </span>
                         );
                       })
@@ -460,7 +476,7 @@ export function CartDrawer() {
                     Your cart is empty
                   </h2>
                   <p className="mt-2 max-w-[260px] text-sm text-[var(--ink-secondary)]">
-                    Browse 120 restaurants across 6 cities and add dishes to order directly with server-verified pricing.
+                    Browse 120 restaurants across 6 cities and add dishes to order directly with transparent pricing.
                   </p>
                   <div className="mt-5 flex flex-wrap justify-center gap-2">
                     <Link
@@ -481,11 +497,11 @@ export function CartDrawer() {
                 </div>
               ) : (
                 <>
-                  {restaurant && (
+                    {restaurant && (
                     <div className="flex items-center justify-between rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-cream)] px-4 py-3">
                       <div>
                         <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent-orange)]">
-                          {restaurant.id} · {restaurant.city ?? "India"}
+                          {restaurant.city ?? "India"}
                         </p>
                         <Link
                           href={`/restaurants/${restaurant.id}`}
@@ -513,7 +529,7 @@ export function CartDrawer() {
                       <div className="flex items-center justify-between text-xs">
                         <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--ink-primary)]">
                           <Wallet className="h-3.5 w-3.5 text-[var(--accent-orange)]" />
-                          Profile budget
+                          Spending budget
                         </span>
                         <span className="font-semibold text-[var(--ink-primary)]">
                           {formatInr(budgetInr)}
@@ -589,9 +605,9 @@ export function CartDrawer() {
                                 {item.name}
                               </p>
                             </div>
-                            <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
-                              {item.dishId} · {formatInr(item.unitPriceInr)} each
-                              {item.isJainFriendly ? " · Jain" : ""}
+                            <p className="mt-0.5 text-xs text-[var(--ink-muted)] tabular-nums">
+                              {formatInr(item.unitPriceInr)} each
+                              {item.isJainFriendly ? " · Jain-friendly" : ""}
                             </p>
                             {item.allergens.length > 0 && (
                               <p className="mt-1 text-[11px] font-medium text-amber-800">
@@ -647,6 +663,88 @@ export function CartDrawer() {
                       );
                     })}
                   </ul>
+
+                  {/* Promo Code Section (Backend Verified) */}
+                  <div className="space-y-2.5 rounded-2xl border border-[var(--border-warm)] bg-white p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink-primary)]">
+                        <Tag className="h-3.5 w-3.5 text-[var(--accent-orange)]" />
+                        Promo Code
+                      </span>
+                      {appliedPromotion && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPromoInput("");
+                            void removePromoCode();
+                          }}
+                          className="text-[11px] font-semibold text-red-700 hover:underline"
+                        >
+                          Remove {appliedPromotion.code}
+                        </button>
+                      )}
+                    </div>
+
+                    {appliedPromotion && totals.discountInr > 0 ? (
+                      <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+                        <div>
+                          <p className="font-bold">{appliedPromotion.code} applied</p>
+                          <p className="text-[11px] text-emerald-800">{appliedPromotion.title}</p>
+                        </div>
+                        <span className="font-bold tabular-nums">
+                          -{formatInr(totals.discountInr)}
+                        </span>
+                      </div>
+                    ) : (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void applyPromoCode(promoInput);
+                        }}
+                        className="flex gap-2"
+                      >
+                        <input
+                          type="text"
+                          value={promoInput}
+                          onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                          placeholder="Enter code (e.g. SAVE50)"
+                          aria-label="Promo code"
+                          className="min-w-0 flex-1 rounded-xl border border-[var(--border-warm)] bg-[var(--bg-cream)] px-3 py-2 font-mono text-xs uppercase focus:border-[var(--accent-orange)] focus:outline-none"
+                        />
+                        <button
+                          type="submit"
+                          disabled={cartLoading || !promoInput.trim()}
+                          className="shrink-0 rounded-xl bg-[var(--ink-primary)] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent-orange)] disabled:opacity-50"
+                        >
+                          Apply
+                        </button>
+                      </form>
+                    )}
+
+                    {promoError && (
+                      <p role="alert" className="text-[11px] font-medium text-red-700">
+                        {promoError}
+                      </p>
+                    )}
+
+                    {!appliedPromotion && (
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {PROMOTIONS.slice(0, 4).map((p) => (
+                          <button
+                            key={p.code}
+                            type="button"
+                            onClick={() => {
+                              setPromoInput(p.code);
+                              void applyPromoCode(p.code);
+                            }}
+                            className="rounded-full border border-dashed border-[var(--border-strong)] bg-[var(--bg-cream)] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-orange)] hover:text-[var(--accent-orange)]"
+                          >
+                            {p.code} · {p.shortLabel}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
 
                   {/* Delivery address & preview confirmation section */}
                   <div className="space-y-3 rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-cream)]/60 p-4">
@@ -730,21 +828,29 @@ export function CartDrawer() {
             <dl className="space-y-1.5 text-sm">
               <div className="flex justify-between text-[var(--ink-secondary)]">
                 <dt>Item subtotal</dt>
-                <dd className="font-medium text-[var(--ink-primary)]">
+                <dd className="font-medium text-[var(--ink-primary)] tabular-nums">
                   {formatInr(totals.subtotalInr)}
                 </dd>
               </div>
+              {totals.discountInr > 0 && (
+                <div className="flex justify-between text-xs font-semibold text-emerald-700">
+                  <dt>Discount {promoCode ? `(${promoCode})` : ""}</dt>
+                  <dd className="tabular-nums">-{formatInr(totals.discountInr)}</dd>
+                </div>
+              )}
               <div className="flex justify-between text-xs text-[var(--ink-secondary)]">
                 <dt>Delivery fee</dt>
-                <dd>{formatInr(totals.deliveryFeeInr)}</dd>
+                <dd className="tabular-nums">
+                  {totals.deliveryFeeInr === 0 ? "Free" : formatInr(totals.deliveryFeeInr)}
+                </dd>
               </div>
               <div className="flex justify-between text-xs text-[var(--ink-secondary)]">
                 <dt>Taxes</dt>
-                <dd>{formatInr(totals.taxInr)}</dd>
+                <dd className="tabular-nums">{formatInr(totals.taxInr)}</dd>
               </div>
               <div className="flex justify-between border-t border-[var(--border-strong)] pt-2 text-base font-bold text-[var(--ink-primary)]">
                 <dt>Total</dt>
-                <dd>{formatInr(totals.totalInr)}</dd>
+                <dd className="tabular-nums">{formatInr(totals.totalInr)}</dd>
               </div>
             </dl>
 
@@ -778,7 +884,7 @@ export function CartDrawer() {
               </button>
             )}
             <p className="mt-2 text-center text-[11px] leading-relaxed text-[var(--ink-muted)]">
-              Totals are calculated by PostgreSQL. No order is placed until you explicitly confirm the preview.
+              All prices and totals are verified at checkout. No order is placed until you confirm.
             </p>
           </div>
         )}

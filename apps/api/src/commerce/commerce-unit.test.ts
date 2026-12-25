@@ -4,7 +4,7 @@ import {
   placeOrderRequestSchema,
   searchRestaurantsQuerySchema,
 } from "@twiggy/shared";
-import { computeCartSnapshotHash } from "./commerce-service.js";
+import { computeCartSnapshotHash, computeTotals } from "./commerce-service.js";
 import { estimateDeliveryEta, evaluateOpenHours } from "./eta.js";
 import {
   checkDishSafety,
@@ -156,6 +156,47 @@ describe("Phase 5 — commerce unit tests", () => {
     ]);
     expect(h1).toBe(h2);
     expect(h1).not.toBe(hPriceChanged);
+
+    // Promo binding prevents omitting or tampering promo between preview and place_order
+    const hWithPromo = computeCartSnapshotHash(
+      "R001",
+      [
+        { dishId: "D0001", quantity: 1, unitPriceInr: 343 },
+        { dishId: "D0002", quantity: 2, unitPriceInr: 150 },
+      ],
+      "SAVE50",
+      50,
+    );
+    const hTamperedPromo = computeCartSnapshotHash(
+      "R001",
+      [
+        { dishId: "D0001", quantity: 1, unitPriceInr: 343 },
+        { dishId: "D0002", quantity: 2, unitPriceInr: 150 },
+      ],
+      "SAVE50",
+      100,
+    );
+    expect(hWithPromo).not.toBe(h1);
+    expect(hWithPromo).not.toBe(hTamperedPromo);
+
+    // computeTotals clamps discount safely and derives original total cleanly
+    const totals = computeTotals(
+      [{ unitPriceInr: 300, quantity: 1 }],
+      0,
+      50,
+    );
+    expect(totals.subtotalInr).toBe(300);
+    expect(totals.discountInr).toBe(50);
+    expect(totals.totalInr).toBe(250);
+    expect(totals.subtotalInr + totals.deliveryFeeInr + totals.taxInr - totals.totalInr).toBe(50);
+
+    const clamped = computeTotals(
+      [{ unitPriceInr: 100, quantity: 1 }],
+      0,
+      999,
+    );
+    expect(clamped.discountInr).toBe(100);
+    expect(clamped.totalInr).toBe(0);
   });
 
   it("rejects client price/userId tampering and invalid quantities via strict Zod schemas", () => {

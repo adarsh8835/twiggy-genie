@@ -18,6 +18,14 @@ import { formatInr } from "@/lib/catalog-utils";
 
 const LIFECYCLE_STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
 
+const STEP_LABELS: Record<string, string> = {
+  PLACED: "Placed",
+  ACCEPTED: "Accepted",
+  PREPARING: "Preparing",
+  OUT_FOR_DELIVERY: "Out for delivery",
+  DELIVERED: "Delivered",
+};
+
 export function OrdersTracker() {
   const searchParams = useSearchParams();
   const initialQuery = searchParams.get("orderId") ?? "";
@@ -85,7 +93,7 @@ export function OrdersTracker() {
           Sign in to track your orders
         </h2>
         <p className="mx-auto mt-2 max-w-md text-sm text-[var(--ink-secondary)]">
-          Orders are strictly scoped to your authenticated session. Set your dietary profile to start ordering or track orders placed in this session.
+          Your order history and live tracking are private to your account session. Set your dietary profile to place an order or check an existing one.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <button
@@ -115,7 +123,7 @@ export function OrdersTracker() {
             type="text"
             value={lookupId}
             onChange={(e) => setLookupId(e.target.value)}
-            placeholder="Enter order ID or order number (e.g. TG-20261225-...)"
+            placeholder="Enter order number (e.g. TG-20261225-...)"
             aria-label="Order ID or order number"
             className="w-full rounded-full border border-[var(--border-strong)] bg-[var(--bg-cream)] py-2.5 pl-10 pr-4 text-sm focus:border-[var(--accent-orange)] focus:outline-none"
           />
@@ -182,13 +190,13 @@ export function OrdersTracker() {
                 return (
                   <span
                     key={step}
-                    className={`rounded-full px-3 py-1 text-xs font-bold ${
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-semibold ${
                       idx <= cur
                         ? "bg-[var(--accent-orange)] text-white"
                         : "bg-[var(--bg-cream-deep)] text-[var(--ink-muted)]"
                     }`}
                   >
-                    {step}
+                    {STEP_LABELS[step] ?? step}
                   </span>
                 );
               })
@@ -217,19 +225,27 @@ export function OrdersTracker() {
           <dl className="mt-4 space-y-1.5 text-sm">
             <div className="flex justify-between text-[var(--ink-secondary)]">
               <dt>Subtotal</dt>
-              <dd>{formatInr(activeOrder.subtotalInr)}</dd>
+              <dd className="tabular-nums">{formatInr(activeOrder.subtotalInr)}</dd>
             </div>
+            {(activeOrder.discountInr ?? 0) > 0 && (
+              <div className="flex justify-between text-xs font-semibold text-emerald-700">
+                <dt>Offer discount {activeOrder.promoCode ? `(${activeOrder.promoCode})` : ""}</dt>
+                <dd className="tabular-nums">-{formatInr(activeOrder.discountInr ?? 0)}</dd>
+              </div>
+            )}
             <div className="flex justify-between text-xs text-[var(--ink-secondary)]">
               <dt>Delivery fee</dt>
-              <dd>{formatInr(activeOrder.deliveryFeeInr)}</dd>
+              <dd className="tabular-nums">
+                {activeOrder.deliveryFeeInr === 0 ? "Free" : formatInr(activeOrder.deliveryFeeInr)}
+              </dd>
             </div>
             <div className="flex justify-between text-xs text-[var(--ink-secondary)]">
               <dt>Taxes</dt>
-              <dd>{formatInr(activeOrder.taxInr)}</dd>
+              <dd className="tabular-nums">{formatInr(activeOrder.taxInr)}</dd>
             </div>
             <div className="flex justify-between border-t border-[var(--border-strong)] pt-2 text-base font-bold text-[var(--ink-primary)]">
               <dt>Total</dt>
-              <dd>{formatInr(activeOrder.totalInr)}</dd>
+              <dd className="tabular-nums">{formatInr(activeOrder.totalInr)}</dd>
             </div>
           </dl>
 

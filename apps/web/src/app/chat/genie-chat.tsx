@@ -10,7 +10,6 @@ import {
   MessageSquarePlus,
   RefreshCw,
   Send,
-  ShieldAlert,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
@@ -100,6 +99,14 @@ interface OrderData {
 }
 
 const LIFECYCLE_STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
+
+const STEP_LABELS: Record<string, string> = {
+  PLACED: "Placed",
+  ACCEPTED: "Accepted",
+  PREPARING: "Preparing",
+  OUT_FOR_DELIVERY: "On the way",
+  DELIVERED: "Delivered",
+};
 
 const SUGGESTIONS = [
   "Find spicy vegetarian dishes under ₹300 that arrive fast",
@@ -542,7 +549,7 @@ export function GenieChat() {
                 Chat with Twiggy Genie
               </h1>
               <p className="text-sm text-[var(--ink-secondary)]">
-                Set your dietary profile to start a secure, authenticated ordering session.
+                Set your dietary preferences once to get tailored dish recommendations and safer ordering.
               </p>
             </div>
           </div>
@@ -610,7 +617,7 @@ export function GenieChat() {
 
             <div>
               <span className="mb-2 block text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                Allergens to block (enforced by backend)
+                Allergens to avoid
               </span>
               <div className="flex flex-wrap gap-2">
                 {DATASET_ALLERGENS.slice(0, 7).map((a) => {
@@ -644,7 +651,7 @@ export function GenieChat() {
 
             <p className="flex items-center justify-center gap-1.5 text-xs text-[var(--ink-muted)]">
               <ShieldCheck className="h-3.5 w-3.5 text-[var(--veg-green)]" />
-              All dietary, allergen, budget, and confirmation checks run on the server.
+              No order is ever placed until you review and confirm.
             </p>
           </form>
         </div>
@@ -733,7 +740,7 @@ export function GenieChat() {
             </h1>
           </div>
           <span className="rounded-full bg-[var(--bg-cream-deep)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ink-secondary)]">
-            Live DB + Safety Guard
+            Smart Food Assistant
           </span>
         </header>
 
@@ -962,13 +969,13 @@ export function GenieChat() {
                   return (
                     <span
                       key={step}
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
                         done
                           ? "bg-[var(--accent-orange)] text-white"
                           : "bg-[var(--bg-cream-deep)] text-[var(--ink-muted)]"
                       }`}
                     >
-                      {step}
+                      {STEP_LABELS[step] ?? step}
                     </span>
                   );
                 })
@@ -1070,15 +1077,9 @@ export function GenieChat() {
                       {r.isOpen ? "Open" : "Closed"}
                     </span>
                     {r.estimatedDeliveryMinutes && (
-                      <span className="inline-flex items-center gap-0.5 text-[var(--ink-muted)]">
+                      <span className="inline-flex items-center gap-0.5 text-[var(--ink-muted)] tabular-nums">
                         <Clock className="h-2.5 w-2.5" />
                         ~{r.estimatedDeliveryMinutes}m
-                      </span>
-                    )}
-                    {r.hasInstructionLikeText && (
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-800">
-                        <ShieldAlert className="h-2.5 w-2.5" />
-                        Untrusted text flagged
                       </span>
                     )}
                   </div>

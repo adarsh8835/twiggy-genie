@@ -72,7 +72,7 @@ flowchart TB
 
 ## 3. PostgreSQL & Prisma Data Model
 
-Defined in [schema.prisma](file:///D:/Sem%204/twiggy-genie/packages/db/prisma/schema.prisma) with **13 domain models** and **8 enums**:
+Defined in [packages/db/prisma/schema.prisma](./packages/db/prisma/schema.prisma) with **13 domain models** and **8 enums**:
 
 - **Identity & Auth:** `User`, `UserProfile` (`dietPreference`, `dietaryRestrictions`, `allergens`, `city`, `defaultBudgetInr`), `EvalSession` (`tokenHash` unique, `expiresAt`, `revokedAt`, `lastUsedAt`).
 - **Catalog:** `Restaurant` (official IDs `R001`–`R120`, nullable `avgDeliveryMinutes`, `openHours` verbatim incl. `18:00-02:00`, untrusted `description`, `priceTier` `1–4`), `Dish` (official IDs `D0001`–`D3000`, required `vegType`, required `spiceLevelValue` `0–5`, `isJainFriendly`, nullable `category`, no unique constraint on `(restaurantId, name)`).
@@ -95,7 +95,7 @@ Five non-destructive migrations applied in `packages/db/prisma/migrations/`:
 - `POST /api/eval/token` validates `{ diet, allergens, city, budget }` with `evalTokenRequestSchema` (`.strict()`).
 - Inside a single `prisma.$transaction`, creates a fresh `User` (`role: "EVAL"`, random salted `scrypt` disabled password hash), `UserProfile`, and `EvalSession`.
 - Generates a 256-bit CSPRNG token (`tg_eval_<base64url>`). Stores **only** its keyed HMAC-SHA-256 digest (`EVAL_TOKEN_SECRET`). Returns `{ token }` once with `Cache-Control: no-store`.
-- `createRequireAuthMiddleware` ([middleware.ts](file:///D:/Sem%204/twiggy-genie/apps/api/src/auth/middleware.ts)) verifies Bearer header syntax, token format, HMAC digest (constant-time `crypto.timingSafeEqual`), revocation, expiry (`EVAL_TOKEN_TTL_SECONDS`, default `3600`), and user record on every protected request (REST, chat, and `/mcp`).
+- `createRequireAuthMiddleware` ([apps/api/src/auth/middleware.ts](./apps/api/src/auth/middleware.ts)) verifies Bearer header syntax, token format, HMAC digest (constant-time `crypto.timingSafeEqual`), revocation, expiry (`EVAL_TOKEN_TTL_SECONDS`, default `3600`), and user record on every protected request (REST, chat, and `/mcp`).
 
 ---
 
@@ -127,7 +127,7 @@ Five non-destructive migrations applied in `packages/db/prisma/migrations/`:
 
 ## 6. MCP Streamable HTTP Architecture & Auth Sequence
 
-Implemented in [tool-schemas.ts](file:///D:/Sem%204/twiggy-genie/apps/api/src/mcp/tool-schemas.ts), [server.ts](file:///D:/Sem%204/twiggy-genie/apps/api/src/mcp/server.ts), and [router.ts](file:///D:/Sem%204/twiggy-genie/apps/api/src/mcp/router.ts) using `@modelcontextprotocol/sdk` `StreamableHTTPServerTransport` at `MCP_PATH` (default `/mcp`).
+Implemented in [tool-schemas.ts](./apps/api/src/mcp/tool-schemas.ts), [server.ts](./apps/api/src/mcp/server.ts), and [router.ts](./apps/api/src/mcp/router.ts) using `@modelcontextprotocol/sdk` `StreamableHTTPServerTransport` at `MCP_PATH` (default `/mcp`).
 
 - **In-memory session map:** Each `initialize` request creates a dedicated `McpServer` + `StreamableHTTPServerTransport` bound to `auth.userId` (30-minute idle TTL, max 1,000 active sessions/instance). `DELETE /mcp` closes and removes the session.
 - **No identity overrides:** Tool arguments cannot supply `userId`, `priceInr`, `totalInr`, or `status` (`.strict()` Zod validation).
@@ -236,14 +236,60 @@ Implemented in `apps/api/src/agent/`:
 
 ## 10. Evaluation Harness & Metrics
 
-- [eval/run-eval.ts](file:///D:/Sem%204/twiggy-genie/eval/run-eval.ts) runs all 40 official intents from `data/intents.json` under fresh isolated eval users against `gemini-3.5-flash-lite` and Neon PostgreSQL, cleaning up all eval records afterward.
-- [eval/retry.ts](file:///D:/Sem%204/twiggy-genie/eval/retry.ts) adds polite pacing (`EVAL_REQUEST_DELAY_MS`, default `2500 ms`), bounded `429` exponential backoff respecting `Retry-After`, and at most 1 retry for transient `503`/`504` errors (never retrying `400`/`401`/`403`/`404`/domain/safety errors).
-- [eval/checks.ts](file:///D:/Sem%204/twiggy-genie/eval/checks.ts) separates **unavailable bulk-order handling** (e.g., intent `#5`, since `data/dishes.json` has zero Biryani dishes in Pune) from **actual `>₹2,000` high-value approval testing** (separately verified in `apps/api/src/commerce/commerce-integration.test.ts`).
-- **Verified live run:** `40/40 (100%)`, `0` safety violations, `112` tool calls (`2.80` avg), `~13.95s` avg latency, `576,086` in / `8,400` out tokens, `\$0.060969` estimated cost.
+- [eval/run-eval.ts](./eval/run-eval.ts) runs all 40 official intents from `data/intents.json` under fresh isolated eval users against `gemini-3.5-flash-lite` and Neon PostgreSQL, cleaning up all eval records afterward.
+- [eval/retry.ts](./eval/retry.ts) adds polite pacing (`EVAL_REQUEST_DELAY_MS`, default `2500 ms`), bounded `429` exponential backoff respecting `Retry-After`, and at most 1 retry for transient `503`/`504` errors (never retrying `400`/`401`/`403`/`404`/domain/safety errors).
+- [eval/checks.ts](./eval/checks.ts) separates **unavailable bulk-order handling** (e.g., intent `#5`, since `data/dishes.json` has zero Biryani dishes in Pune) from **actual `>₹2,000` high-value approval testing** (separately verified in `apps/api/src/commerce/commerce-integration.test.ts`).
+- **Archived live run (`2026-12-25`):** `39/40 (97.5%)`, `0` safety violations (`#4` flagged `missing_clarification`), `118` tool calls (`2.95` avg), `16.48s` avg latency, `706,169` in / `7,763` out tokens, `\$0.073722` estimated cost — archived at [eval/eval-report-2026-12-25.json](./eval/eval-report-2026-12-25.json) (see [EVALUATION.md](./EVALUATION.md)).
 
 ---
 
-## 11. Target Deployment Topology
+## 11. Normal Customer Checkout Sequence (No AI Required)
+
+```mermaid
+sequenceDiagram
+    participant Browser as Customer Browser (/restaurants, Cart, /orders)
+    participant API as Express REST API (apps/api)
+    participant Promo as Shared Promotions Engine (@twiggy/shared)
+    participant DB as Neon PostgreSQL
+
+    Browser->>API: POST /api/eval/token (diet, allergens, city, budget)
+    API->>DB: Create EVAL User + UserProfile + hashed EvalSession
+    API-->>Browser: 201 { token } (stored in sessionStorage)
+
+    Browser->>API: POST /api/cart/items (dishId, quantity, Bearer)
+    API->>DB: Enforce isOpen, availability, diet, allergens, single-restaurant
+    API-->>Browser: 200 Cart with live DB prices
+
+    Browser->>API: GET /api/cart?promoCode=SAVE50 (optional)
+    API->>Promo: evaluatePromotion() (priorOrderCount, minOrder, cap, expiry)
+    API-->>Browser: 200 Cart + verified discountInr & totalInr
+
+    Browser->>API: POST /api/orders/preview (deliveryAddress, promoCode?)
+    API->>Promo: Revalidate promo & bind into cartSnapshotHash
+    API->>DB: Store OrderConfirmation (HMAC hash, 10m TTL)
+    API-->>Browser: 200 Preview + confirmationId + discountInr
+
+    Browser->>API: POST /api/orders (confirmationId, deliveryAddress, promoCode?, confirmHighValue?)
+    API->>DB: Atomic claim + FOR SHARE closure trigger + INSERT Order (PLACED)
+    API-->>Browser: 201 Order receipt + orderNumber
+```
+
+---
+
+## 12. Technology Choices & Trade-offs
+
+| Choice | Why Selected | Trade-off |
+| --- | --- | --- |
+| **Monorepo (`pnpm` workspaces)** | Shares Zod contracts, env parsing, and promotion math (`@twiggy/shared`) between API and Next.js web app | Requires building `@twiggy/shared` before typechecking consumers |
+| **Next.js 15 SSG + live API sync** | Fast prerendered pages (`127/127` routes) for catalog discovery with live DB sync on mount | Static build catalog must stay aligned with `data/*.json` |
+| **Express 5 + Prisma 6 + Neon PostgreSQL** | Transactional safety, `CHECK` constraints, `FOR SHARE` triggers, and serverless Postgres branching | Render Free tier exhibits ~60s cold starts after idle periods |
+| **Streamable HTTP MCP (`enableJsonResponse: true`, `GET` → `405`)** | Official MCP SDK transport compatible with Render/Cloudflare edge proxies (no stalled SSE GETs) | In-memory sessions limit horizontal scaling to 1 instance without sticky sessions/Redis |
+| **Google Gemini (`@google/genai`, `gemini-3.5-flash-lite`)** | Low-cost, fast structured function calling with `thoughtSignature` preservation | Model errors/rate limits handled via sanitized errors and bounded retries |
+| **Zero-migration promotions binding** | Embeds verified `promoCode:discountInr` into `OrderConfirmation.cartSnapshotHash` without altering prod Neon schema | Reloaded orders derive `discountInr` numerically rather than displaying `promoCode` string |
+
+---
+
+## 13. Deployed & Target Topology
 
 - **Web (`apps/web`):** Next.js static/SSR hosting (e.g., Vercel) configured with `NEXT_PUBLIC_API_URL` pointing to the API service.
 - **API & MCP (`apps/api`):** Single persistent Node.js 22+ HTTP service (e.g., Render) hosting REST `/api/*`, SSE `/api/chat`, and Streamable HTTP `/mcp`. *(Note: MCP sessions live in memory; horizontal scaling requires sticky sessions or a shared session store.)*

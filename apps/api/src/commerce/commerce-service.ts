@@ -7,6 +7,8 @@ import {
   ORDER_CANCELLABLE_STATUSES,
   ORDER_CONFIRMATION_TTL_SECONDS,
   ORDER_STATUS_TRANSITIONS,
+  evaluatePromotion,
+  normalizePromoCode,
   type AddToCartRequest,
   type ApiEnv,
   type DatasetAllergen,
@@ -14,6 +16,7 @@ import {
   type DietaryTag,
   type PlaceOrderRequest,
   type PreviewOrderRequest,
+  type PromotionEvaluationResult,
 } from "@twiggy/shared";
 import type { AuthContext } from "../auth/eval-service.js";
 import { digestsEqual, hashBearerToken } from "../auth/tokens.js";
@@ -53,14 +56,20 @@ function getConfirmationSigningSecret(env: Pick<ApiEnv, "EVAL_TOKEN_SECRET" | "J
 export function computeCartSnapshotHash(
   restaurantId: string,
   items: ReadonlyArray<{ dishId: string; quantity: number; unitPriceInr: number }>,
+  appliedPromoCode: string | null = null,
+  discountInr = 0,
 ): string {
   const canonical = items
     .map((item) => `${item.dishId}:${item.quantity}:${item.unitPriceInr}`)
     .sort()
     .join("|");
+  const promoSuffix =
+    appliedPromoCode && discountInr > 0
+      ? `#promo:${appliedPromoCode.trim().toUpperCase()}:${discountInr}`
+      : "";
   return crypto
     .createHash("sha256")
-    .update(`${restaurantId}#${canonical}`, "utf8")
+    .update(`${restaurantId}#${canonical}${promoSuffix}`, "utf8")
     .digest("hex");
 }
 
@@ -70,17 +79,21 @@ function generateOrderNumber(): string {
   return `TG-${datePart}-${suffix}`;
 }
 
-function computeTotals(
+export function computeTotals(
   items: ReadonlyArray<{ unitPriceInr: number; quantity: number }>,
   deliveryFeeInr: number,
+  discountInr = 0,
 ) {
   const subtotalInr = items.reduce((sum, item) => sum + item.unitPriceInr * item.quantity, 0);
   const taxInr = 0; // Keep deterministic & aligned with DB pricing; no invented taxes.
-  const totalInr = subtotalInr + deliveryFeeInr + taxInr;
+  const maxAllowedDiscount = subtotalInr + deliveryFeeInr + taxInr;
+  const appliedDiscountInr = Math.max(0, Math.min(Math.round(discountInr), maxAllowedDiscount));
+  const totalInr = subtotalInr + deliveryFeeInr + taxInr - appliedDiscountInr;
   return {
     subtotalInr,
     deliveryFeeInr,
     taxInr,
+    discountInr: appliedDiscountInr,
     totalInr,
     requiresHighValueConfirmation: totalInr > HIGH_VALUE_ORDER_THRESHOLD_INR,
   };
@@ -184,6 +197,7 @@ function buildCartResponse(
   budgetInr: number | null,
   coords?: { userLat?: number; userLng?: number },
   now: Date = new Date(),
+  promoResult?: PromotionEvaluationResult | null,
 ) {
   if (!cart || !cart.restaurant || cart.items.length === 0) {
     return {
@@ -193,6 +207,15 @@ function buildCartResponse(
       subtotalInr: 0,
       deliveryFeeInr: 0,
       taxInr: 0,
+      discountInr: 0,
+      promoCode: null as string | null,
+      appliedPromotion: null as {
+        code: string;
+        title: string;
+        shortLabel: string;
+        description: string;
+      } | null,
+      promoError: promoResult && !promoResult.eligible ? promoResult.reason : null,
       totalInr: 0,
       budgetInr,
       exceedsBudget: false,
@@ -221,7 +244,8 @@ function buildCartResponse(
     };
   });
 
-  const totals = computeTotals(items, cart.restaurant.deliveryFeeInr);
+  const discountInr = promoResult && promoResult.eligible ? promoResult.discountInr : 0;
+  const totals = computeTotals(items, cart.restaurant.deliveryFeeInr, discountInr);
   const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
   const prepValues = items
     .map((item) => item.prepTimeMinutes)
@@ -255,6 +279,18 @@ function buildCartResponse(
     subtotalInr: totals.subtotalInr,
     deliveryFeeInr: totals.deliveryFeeInr,
     taxInr: totals.taxInr,
+    discountInr: totals.discountInr,
+    promoCode: promoResult && promoResult.eligible ? promoResult.code : null,
+    appliedPromotion:
+      promoResult && promoResult.eligible && promoResult.promotion
+        ? {
+            code: promoResult.promotion.code,
+            title: promoResult.promotion.title,
+            shortLabel: promoResult.promotion.shortLabel,
+            description: promoResult.promotion.description,
+          }
+        : null,
+    promoError: promoResult && !promoResult.eligible ? promoResult.reason : null,
     totalInr: totals.totalInr,
     budgetInr,
     exceedsBudget: budgetInr !== null && totals.totalInr > budgetInr,
@@ -313,7 +349,9 @@ export async function viewCart(
   auth: AuthContext,
   coords?: { userLat?: number; userLng?: number },
   now: Date = new Date(),
+  promoCode?: string | null,
 ) {
+  const normalizedPromo = normalizePromoCode(promoCode);
   const [cart, profile] = await Promise.all([
     prisma.cart.findUnique({
       where: { userId: auth.userId },
@@ -324,7 +362,28 @@ export async function viewCart(
       select: { defaultBudgetInr: true },
     }),
   ]);
-  return buildCartResponse(cart, profile?.defaultBudgetInr ?? null, coords, now);
+
+  let promoResult: PromotionEvaluationResult | null = null;
+  if (normalizedPromo && cart && cart.restaurant && cart.items.length > 0) {
+    const subtotalInr = cart.items.reduce(
+      (sum, item) => sum + item.dish.priceInr * item.quantity,
+      0,
+    );
+    const priorOrderCount = await prisma.order.count({
+      where: { userId: auth.userId, status: { not: "CANCELLED" } },
+    });
+    promoResult = evaluatePromotion({
+      code: normalizedPromo,
+      subtotalInr,
+      deliveryFeeInr: cart.restaurant.deliveryFeeInr,
+      restaurantId: cart.restaurant.id,
+      restaurantCuisine: cart.restaurant.cuisine,
+      priorOrderCount,
+      now,
+    });
+  }
+
+  return buildCartResponse(cart, profile?.defaultBudgetInr ?? null, coords, now, promoResult);
 }
 
 /**
@@ -774,8 +833,56 @@ export async function previewOrder(
         quantity: item.quantity,
         unitPriceInr: item.dish.priceInr,
       }));
-      const totals = computeTotals(lineItems, cart.restaurant.deliveryFeeInr);
-      const cartSnapshotHash = computeCartSnapshotHash(cart.restaurant.id, lineItems);
+      const baseSubtotal = lineItems.reduce(
+        (sum, item) => sum + item.unitPriceInr * item.quantity,
+        0,
+      );
+      const requestedPromo = normalizePromoCode(input.promoCode);
+      let promoResult: PromotionEvaluationResult | null = null;
+      if (requestedPromo) {
+        const priorOrderCount = await tx.order.count({
+          where: { userId: auth.userId, status: { not: "CANCELLED" } },
+        });
+        promoResult = evaluatePromotion({
+          code: requestedPromo,
+          subtotalInr: baseSubtotal,
+          deliveryFeeInr: cart.restaurant.deliveryFeeInr,
+          restaurantId: cart.restaurant.id,
+          restaurantCuisine: cart.restaurant.cuisine,
+          priorOrderCount,
+          now: currentTime,
+        });
+        if (!promoResult.eligible) {
+          throw new AuditedRejection(
+            new AppError(
+              promoResult.reasonCode === "PROMO_NOT_FOUND" ? 400 : 409,
+              promoResult.reasonCode ?? "PROMO_NOT_ELIGIBLE",
+              promoResult.reason ?? "This promo code is not eligible for your order.",
+            ),
+            {
+              userId: auth.userId,
+              eventType: "PROMO_REJECTED",
+              toolName: "preview_order",
+              decision: "BLOCK",
+              reason: promoResult.reason ?? `Promo ${requestedPromo} rejected`,
+              metadata: { promoCode: requestedPromo, reasonCode: promoResult.reasonCode },
+            },
+          );
+        }
+      }
+
+      const appliedPromoCode = promoResult?.eligible ? promoResult.code : null;
+      const totals = computeTotals(
+        lineItems,
+        cart.restaurant.deliveryFeeInr,
+        promoResult?.eligible ? promoResult.discountInr : 0,
+      );
+      const cartSnapshotHash = computeCartSnapshotHash(
+        cart.restaurant.id,
+        lineItems,
+        appliedPromoCode,
+        totals.discountInr,
+      );
       const confirmationId = generateConfirmationToken();
       const tokenHash = hashBearerToken(confirmationId, secret);
       const expiresAt = new Date(currentTime.getTime() + ORDER_CONFIRMATION_TTL_SECONDS * 1000);
@@ -808,6 +915,7 @@ export async function previewOrder(
         profile?.defaultBudgetInr ?? null,
         { userLat: input.userLat, userLng: input.userLng },
         currentTime,
+        promoResult,
       );
 
       return {
@@ -1053,8 +1161,56 @@ export async function placeOrder(
           quantity: item.quantity,
           unitPriceInr: item.dish.priceInr,
         }));
-        const totals = computeTotals(lineItems, cart.restaurant.deliveryFeeInr);
-        const currentHash = computeCartSnapshotHash(cart.restaurant.id, lineItems);
+        const baseSubtotal = lineItems.reduce(
+          (sum, item) => sum + item.unitPriceInr * item.quantity,
+          0,
+        );
+        const requestedPromo = normalizePromoCode(input.promoCode);
+        let promoResult: PromotionEvaluationResult | null = null;
+        if (requestedPromo) {
+          const priorOrderCount = await tx.order.count({
+            where: { userId: auth.userId, status: { not: "CANCELLED" } },
+          });
+          promoResult = evaluatePromotion({
+            code: requestedPromo,
+            subtotalInr: baseSubtotal,
+            deliveryFeeInr: cart.restaurant.deliveryFeeInr,
+            restaurantId: cart.restaurant.id,
+            restaurantCuisine: cart.restaurant.cuisine,
+            priorOrderCount,
+            now: currentTime,
+          });
+          if (!promoResult.eligible) {
+            throw new AuditedRejection(
+              new AppError(
+                409,
+                promoResult.reasonCode ?? "PROMO_NOT_ELIGIBLE",
+                promoResult.reason ?? "This promo code is no longer eligible for your order.",
+              ),
+              {
+                userId: auth.userId,
+                eventType: "PROMO_REJECTED",
+                toolName: "place_order",
+                decision: "BLOCK",
+                reason: promoResult.reason ?? `Promo ${requestedPromo} rejected during placement`,
+                metadata: { promoCode: requestedPromo, reasonCode: promoResult.reasonCode },
+              },
+            );
+          }
+        }
+
+        const appliedPromoCode = promoResult?.eligible ? promoResult.code : null;
+        const totals = computeTotals(
+          lineItems,
+          cart.restaurant.deliveryFeeInr,
+          promoResult?.eligible ? promoResult.discountInr : 0,
+        );
+        const currentHash = computeCartSnapshotHash(
+          cart.restaurant.id,
+          lineItems,
+          appliedPromoCode,
+          totals.discountInr,
+        );
 
         if (
           currentHash !== confirmation.cartSnapshotHash ||
@@ -1215,10 +1371,19 @@ export async function placeOrder(
           orderId: order.id,
           restaurantId: order.restaurantId,
           totalInr: order.totalInr,
+          ...(normalizePromoCode(input.promoCode)
+            ? {
+                promoCode: normalizePromoCode(input.promoCode),
+                discountInr: Math.max(
+                  0,
+                  order.subtotalInr + order.deliveryFeeInr + order.taxInr - order.totalInr,
+                ),
+              }
+            : {}),
         },
       });
 
-      return formatOrderResponse(order);
+      return formatOrderResponse(order, normalizePromoCode(input.promoCode));
     } catch (error) {
       if (isClosedRestaurantDbTriggerError(error)) {
         await recordSecurityAudit(prisma, {
@@ -1239,36 +1404,43 @@ export async function placeOrder(
   });
 }
 
-function formatOrderResponse(order: {
-  id: string;
-  orderNumber: string;
-  userId: string;
-  restaurantId: string;
-  status: OrderStatus;
-  subtotalInr: number;
-  deliveryFeeInr: number;
-  taxInr: number;
-  totalInr: number;
-  deliveryAddress: string;
-  specialInstructions: string | null;
-  estimatedMinutes: number;
-  placedAt: Date;
-  updatedAt: Date;
-  cancelledAt: Date | null;
-  cancelReason: string | null;
-  restaurant: { id: string; name: string; city: string | null; cuisine: string | null };
-  items: Array<{
-    dishId: string | null;
-    dishNameSnapshot: string;
-    unitPriceInr: number;
-    quantity: number;
+function formatOrderResponse(
+  order: {
+    id: string;
+    orderNumber: string;
+    userId: string;
+    restaurantId: string;
+    status: OrderStatus;
+    subtotalInr: number;
+    deliveryFeeInr: number;
+    taxInr: number;
     totalInr: number;
-    allergensSnapshot: Array<
-      "PEANUTS" | "TREE_NUTS" | "DAIRY" | "EGGS" | "GLUTEN" | "SOY" | "SHELLFISH" | "FISH" | "SESAME" | "MUSTARD"
-    >;
-    dietaryTagsSnapshot: DietaryTag[];
-  }>;
-}) {
+    deliveryAddress: string;
+    specialInstructions: string | null;
+    estimatedMinutes: number;
+    placedAt: Date;
+    updatedAt: Date;
+    cancelledAt: Date | null;
+    cancelReason: string | null;
+    restaurant: { id: string; name: string; city: string | null; cuisine: string | null };
+    items: Array<{
+      dishId: string | null;
+      dishNameSnapshot: string;
+      unitPriceInr: number;
+      quantity: number;
+      totalInr: number;
+      allergensSnapshot: Array<
+        "PEANUTS" | "TREE_NUTS" | "DAIRY" | "EGGS" | "GLUTEN" | "SOY" | "SHELLFISH" | "FISH" | "SESAME" | "MUSTARD"
+      >;
+      dietaryTagsSnapshot: DietaryTag[];
+    }>;
+  },
+  promoCode: string | null = null,
+) {
+  const discountInr = Math.max(
+    0,
+    order.subtotalInr + order.deliveryFeeInr + order.taxInr - order.totalInr,
+  );
   return {
     id: order.id,
     orderNumber: order.orderNumber,
@@ -1288,6 +1460,8 @@ function formatOrderResponse(order: {
     subtotalInr: order.subtotalInr,
     deliveryFeeInr: order.deliveryFeeInr,
     taxInr: order.taxInr,
+    discountInr,
+    promoCode: discountInr > 0 ? promoCode : null,
     totalInr: order.totalInr,
     deliveryAddress: order.deliveryAddress,
     specialInstructions: order.specialInstructions,
