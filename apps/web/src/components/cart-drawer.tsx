@@ -1,43 +1,83 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
-  Lock,
+  CheckCircle2,
+  Clock,
+  Loader2,
   Minus,
   Plus,
+  RefreshCw,
+  ShieldCheck,
   ShoppingBag,
   Trash2,
   Wallet,
   X,
+  XCircle,
 } from "lucide-react";
 import {
-  HIGH_VALUE_CONFIRMATION_THRESHOLD_INR,
-  formatAllergenLabel,
-  formatInr,
-} from "@/lib/catalog-utils";
+  DATASET_ALLERGENS,
+  DATASET_CITIES,
+  DIET_OPTIONS,
+  HIGH_VALUE_ORDER_THRESHOLD_INR,
+  type DatasetAllergen,
+  type DatasetCity,
+  type DietOption,
+} from "@twiggy/shared";
+import { formatAllergenLabel, formatInr } from "@/lib/catalog-utils";
 import { useCart } from "./cart-provider";
 
-const BUDGET_PRESETS = [300, 500, 800, 1500, 2500];
+const LIFECYCLE_STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
 
 export function CartDrawer() {
   const {
+    authReady,
+    isAuthenticated,
+    profile,
+    authBusy,
+    startSession,
+    signOut,
     restaurant,
     items,
     budgetInr,
     totals,
+    cartLoading,
+    pendingDishId,
+    cartError,
+    clearCartError,
+    refreshCart,
+    preview,
+    activeOrder,
+    checkoutBusy,
+    generateOrderPreview,
+    confirmOrder,
+    clearPreview,
+    trackOrder,
+    cancelOrder,
     isDrawerOpen,
     pendingSwitch,
+    pendingAdd,
     closeDrawer,
-    setBudgetInr,
+    confirmSwitchAndAdd,
+    cancelSwitch,
     incrementItem,
     decrementItem,
     removeItem,
     clearCart,
-    confirmSwitchAndAdd,
-    cancelSwitch,
   } = useCart();
+
+  // Onboarding profile form state
+  const [formCity, setFormCity] = useState<DatasetCity>("Bengaluru");
+  const [formDiet, setFormDiet] = useState<DietOption>("veg");
+  const [formBudget, setFormBudget] = useState<number>(500);
+  const [formAllergens, setFormAllergens] = useState<DatasetAllergen[]>([]);
+
+  // Checkout state
+  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [specialInstructions, setSpecialInstructions] = useState("");
+  const [confirmHighValue, setConfirmHighValue] = useState(false);
 
   const dialogRef = useRef<HTMLDialogElement>(null);
   const switchDialogRef = useRef<HTMLDialogElement>(null);
@@ -60,7 +100,6 @@ export function CartDrawer() {
     };
     dialog.addEventListener("close", handleClose);
 
-    // Progressive enhancement click-outside light dismiss (for Safari where closedby is unsupported)
     let pressedOutside = false;
     const isOutside = (e: PointerEvent) => {
       const r = dialog.getBoundingClientRect();
@@ -95,8 +134,46 @@ export function CartDrawer() {
     }
   }, [pendingSwitch]);
 
+  useEffect(() => {
+    setConfirmHighValue(false);
+    if (preview?.deliveryAddress) {
+      setDeliveryAddress((prev) => prev || preview.deliveryAddress || "");
+    }
+  }, [preview]);
+
+  function toggleAllergen(item: DatasetAllergen) {
+    setFormAllergens((prev) =>
+      prev.includes(item) ? prev.filter((a) => a !== item) : [...prev, item],
+    );
+  }
+
+  async function handleStartSession(e: React.FormEvent) {
+    e.preventDefault();
+    await startSession({
+      city: formCity,
+      diet: formDiet,
+      budget: Math.max(1, Math.round(formBudget)),
+      allergens: formAllergens,
+    });
+  }
+
+  async function handlePreviewOrder() {
+    clearCartError();
+    await generateOrderPreview(deliveryAddress, specialInstructions);
+  }
+
+  async function handleConfirmOrder() {
+    await confirmOrder({
+      deliveryAddress,
+      specialInstructions,
+      confirmHighValue,
+    });
+  }
+
   const budgetPercent =
-    budgetInr > 0 ? Math.min(100, Math.round((totals.subtotalInr / budgetInr) * 100)) : 0;
+    budgetInr && budgetInr > 0
+      ? Math.min(100, Math.round((totals.totalInr / budgetInr) * 100))
+      : 0;
 
   return (
     <>
@@ -112,233 +189,543 @@ export function CartDrawer() {
             </div>
             <div>
               <h1 id="cart-drawer-title" className="text-base font-semibold text-[var(--ink-primary)]">
-                Your Preview Cart
+                Your Cart &amp; Checkout
               </h1>
               <p className="text-xs text-[var(--ink-muted)]">
-                {totals.itemCount === 0
-                  ? "No items added yet"
-                  : `${totals.itemCount} item${totals.itemCount === 1 ? "" : "s"}`}
+                {!isAuthenticated
+                  ? "Sign in with your dietary profile to order"
+                  : totals.itemCount === 0
+                    ? "No items added yet"
+                    : `${totals.itemCount} item${totals.itemCount === 1 ? "" : "s"} · ${formatInr(totals.totalInr)}`}
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => dialogRef.current?.close()}
-            aria-label="Close cart"
-            className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-cream-deep)] hover:text-[var(--ink-primary)]"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <div className="flex items-center gap-1">
+            {isAuthenticated && (
+              <button
+                type="button"
+                onClick={() => void refreshCart()}
+                aria-label="Refresh cart from server"
+                disabled={cartLoading}
+                className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-cream-deep)]"
+              >
+                <RefreshCw className={`h-4 w-4 ${cartLoading ? "animate-spin" : ""}`} />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => dialogRef.current?.close()}
+              aria-label="Close cart"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-cream-deep)] hover:text-[var(--ink-primary)]"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto px-6 py-5">
-          {items.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center py-12 text-center">
-              <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-[var(--bg-cream)] text-[var(--accent-orange)]">
-                <ShoppingBag className="h-8 w-8 stroke-[1.5]" />
-              </div>
-              <h2 className="font-display text-xl font-semibold text-[var(--ink-primary)]">
-                Your plate is empty
-              </h2>
-              <p className="mt-2 max-w-[260px] text-sm text-[var(--ink-secondary)]">
-                Explore 120 restaurants across 6 cities and add dishes to preview your meal and track your budget.
-              </p>
-              <Link
-                href="/restaurants"
-                onClick={() => dialogRef.current?.close()}
-                className="mt-6 inline-flex items-center justify-center rounded-full bg-[var(--accent-orange)] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[var(--accent-orange-hover)]"
+          {cartError && (
+            <div
+              role="alert"
+              className="mb-4 flex items-start justify-between gap-2 rounded-2xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-900"
+            >
+              <span className="flex items-start gap-2">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
+                <span>{cartError}</span>
+              </span>
+              <button
+                type="button"
+                onClick={clearCartError}
+                aria-label="Dismiss error"
+                className="text-red-700 hover:text-red-950"
               >
-                Browse restaurants
-              </Link>
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          {!authReady ? (
+            <div className="flex flex-col items-center justify-center gap-2 py-12 text-sm text-[var(--ink-secondary)]">
+              <Loader2 className="h-5 w-5 animate-spin text-[var(--accent-orange)]" />
+              Checking your cart...
+            </div>
+          ) : !isAuthenticated ? (
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-cream)] p-4">
+                <h2 className="font-display text-xl font-bold text-[var(--ink-primary)]">
+                  Set your dietary profile
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--ink-secondary)]">
+                  {pendingAdd
+                    ? `To add ${pendingAdd.dish.name} from ${pendingAdd.restaurant.name} safely, choose your diet, allergens, and budget. Every item is checked on our server.`
+                    : "Choose your city, diet, allergens, and budget to start ordering directly from any restaurant."}
+                </p>
+              </div>
+
+              <form onSubmit={handleStartSession} className="space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="block">
+                    <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                      City
+                    </span>
+                    <select
+                      value={formCity}
+                      onChange={(e) => setFormCity(e.target.value as DatasetCity)}
+                      className="w-full rounded-xl border border-[var(--border-warm)] bg-white px-3 py-2 text-xs font-semibold focus:border-[var(--accent-orange)] focus:outline-none"
+                    >
+                      {DATASET_CITIES.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="block">
+                    <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                      Diet
+                    </span>
+                    <select
+                      value={formDiet}
+                      onChange={(e) => setFormDiet(e.target.value as DietOption)}
+                      className="w-full rounded-xl border border-[var(--border-warm)] bg-white px-3 py-2 text-xs font-semibold capitalize focus:border-[var(--accent-orange)] focus:outline-none"
+                    >
+                      {DIET_OPTIONS.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                    Budget target (₹)
+                  </span>
+                  <input
+                    type="number"
+                    min={50}
+                    max={1000000}
+                    value={formBudget}
+                    onChange={(e) => setFormBudget(Number(e.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-warm)] bg-white px-3 py-2 text-xs font-semibold focus:border-[var(--accent-orange)] focus:outline-none"
+                  />
+                </label>
+
+                <div>
+                  <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                    Allergens to block
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {DATASET_ALLERGENS.slice(0, 7).map((a) => {
+                      const active = formAllergens.includes(a);
+                      return (
+                        <button
+                          key={a}
+                          type="button"
+                          onClick={() => toggleAllergen(a)}
+                          className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                            active
+                              ? "border-[var(--accent-orange)] bg-[var(--accent-orange)] text-white"
+                              : "border-[var(--border-warm)] bg-white text-[var(--ink-secondary)] hover:border-[var(--border-strong)]"
+                          }`}
+                        >
+                          {formatAllergenLabel(a)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={authBusy}
+                  className="flex w-full items-center justify-center gap-2 rounded-full bg-[var(--accent-orange)] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--accent-orange-hover)] disabled:opacity-60"
+                >
+                  {authBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+                  {pendingAdd ? "Save Profile & Add Dish" : "Save Profile & Start Ordering"}
+                </button>
+                <p className="text-center text-[11px] text-[var(--ink-muted)]">
+                  Dietary, allergen, pricing, and confirmation checks are enforced on our server.
+                </p>
+              </form>
             </div>
           ) : (
             <div className="space-y-5">
-              {restaurant && (
-                <div className="flex items-center justify-between rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-cream)] px-4 py-3">
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent-orange)]">
-                      {restaurant.id} · {restaurant.city}
-                    </p>
-                    <Link
-                      href={`/restaurants/${restaurant.id}`}
-                      onClick={() => dialogRef.current?.close()}
-                      className="text-sm font-semibold text-[var(--ink-primary)] hover:text-[var(--accent-orange)]"
-                    >
-                      {restaurant.name}
-                    </Link>
-                  </div>
+              {/* Active profile summary */}
+              {profile && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-cream)] px-3.5 py-2.5 text-xs">
+                  <span className="text-[var(--ink-secondary)]">
+                    <strong className="capitalize text-[var(--ink-primary)]">
+                      {profile.diet ?? "Custom"}
+                    </strong>
+                    {profile.city ? ` · ${profile.city}` : ""}
+                    {profile.budget ? ` · ${formatInr(profile.budget)}` : ""}
+                    {profile.allergens.length > 0
+                      ? ` · No ${profile.allergens.map(formatAllergenLabel).join(", ")}`
+                      : ""}
+                  </span>
                   <button
                     type="button"
-                    onClick={clearCart}
-                    className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-white hover:text-red-700"
+                    onClick={signOut}
+                    className="font-semibold text-[var(--accent-orange)] hover:underline"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Clear
+                    Change
                   </button>
                 </div>
               )}
 
-              {/* Budget visibility panel */}
-              <div className="rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-primary)]">
-                    <Wallet className="h-3.5 w-3.5 text-[var(--accent-orange)]" />
-                    Personal budget target
-                  </span>
-                  <label className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ink-secondary)]">
-                    ₹
-                    <input
-                      type="number"
-                      min={0}
-                      max={50000}
-                      step={50}
-                      value={budgetInr}
-                      onChange={(e) => setBudgetInr(Number(e.target.value))}
-                      aria-label="Personal budget in rupees"
-                      className="w-20 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-cream)] px-2 py-1 text-right text-xs font-semibold text-[var(--ink-primary)]"
-                    />
-                  </label>
-                </div>
-
-                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  {BUDGET_PRESETS.map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => setBudgetInr(preset)}
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
-                        budgetInr === preset
-                          ? "bg-[var(--ink-primary)] text-white"
-                          : "bg-[var(--bg-cream)] text-[var(--ink-secondary)] hover:bg-[var(--bg-cream-deep)]"
-                      }`}
-                    >
-                      {formatInr(preset)}
-                    </button>
-                  ))}
-                </div>
-
-                {budgetInr > 0 && (
-                  <div className="mt-3">
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-cream-deep)]">
-                      <div
-                        className={`h-full rounded-full transition-all duration-300 ${
-                          totals.budgetExceeded ? "bg-red-600" : "bg-[var(--accent-orange)]"
-                        }`}
-                        style={{ width: `${budgetPercent}%` }}
-                      />
+              {/* Active order confirmation card */}
+              {activeOrder && items.length === 0 && (
+                <div className="rounded-2xl border-2 border-emerald-300 bg-emerald-50/70 p-4 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="inline-flex items-center gap-1.5 font-bold text-emerald-900">
+                        <CheckCircle2 className="h-4 w-4 text-emerald-700" />
+                        Order {activeOrder.orderNumber}
+                      </p>
+                      <p className="mt-0.5 text-emerald-800">
+                        {activeOrder.restaurant.name} · {formatInr(activeOrder.totalInr)} · ETA ~
+                        {activeOrder.estimatedDeliveryMinutes} min
+                      </p>
                     </div>
-                    <p
-                      className={`mt-1.5 text-xs ${
-                        totals.budgetExceeded
-                          ? "font-medium text-red-700"
-                          : "text-[var(--ink-secondary)]"
-                      }`}
+                    <button
+                      type="button"
+                      onClick={() => void trackOrder(activeOrder.id)}
+                      aria-label="Refresh order status"
+                      disabled={checkoutBusy}
+                      className="rounded-full p-1 text-emerald-800 hover:bg-emerald-100"
                     >
-                      {totals.budgetExceeded
-                        ? `Over budget by ${formatInr(totals.subtotalInr - budgetInr)} (${formatInr(totals.subtotalInr)} / ${formatInr(budgetInr)})`
-                        : `${formatInr(totals.remainingBudgetInr)} remaining within your ${formatInr(budgetInr)} target`}
-                    </p>
+                      <RefreshCw className={`h-3.5 w-3.5 ${checkoutBusy ? "animate-spin" : ""}`} />
+                    </button>
                   </div>
-                )}
-              </div>
 
-              {totals.highValueThresholdExceeded && (
-                <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-                  <p>
-                    <strong className="font-semibold">
-                      High-value order ({formatInr(totals.subtotalInr)} &gt; {formatInr(HIGH_VALUE_CONFIRMATION_THRESHOLD_INR)}).
-                    </strong>{" "}
-                    In Phase 8, our backend will enforce an explicit second confirmation before any order above ₹2,000 can be placed.
-                  </p>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {activeOrder.status === "CANCELLED" ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-0.5 text-[10px] font-bold text-red-800">
+                        <XCircle className="h-3 w-3" />
+                        CANCELLED
+                      </span>
+                    ) : (
+                      LIFECYCLE_STEPS.map((step) => {
+                        const cur = LIFECYCLE_STEPS.indexOf(activeOrder.status);
+                        const idx = LIFECYCLE_STEPS.indexOf(step);
+                        return (
+                          <span
+                            key={step}
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              idx <= cur
+                                ? "bg-emerald-700 text-white"
+                                : "bg-white text-emerald-900/60"
+                            }`}
+                          >
+                            {step}
+                          </span>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Link
+                      href={`/orders?orderId=${encodeURIComponent(activeOrder.orderNumber)}`}
+                      onClick={() => dialogRef.current?.close()}
+                      className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-3 py-1.5 font-semibold text-white hover:bg-emerald-800"
+                    >
+                      Track Order
+                    </Link>
+                    {activeOrder.canCancel && (
+                      <button
+                        type="button"
+                        disabled={checkoutBusy}
+                        onClick={() =>
+                          void cancelOrder(activeOrder.id, "Cancelled by customer")
+                        }
+                        className="rounded-full border border-red-200 bg-white px-3 py-1.5 font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
+                      >
+                        Cancel Order
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
 
-              {/* Cart items */}
-              <ul className="divide-y divide-[var(--border-warm)]">
-                {items.map((item) => (
-                  <li key={item.dishId} className="flex items-start justify-between gap-3 py-3.5">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[3px] border ${
-                            item.vegType === "veg"
-                              ? "border-green-700"
-                              : item.vegType === "egg"
-                                ? "border-amber-700"
-                                : "border-red-700"
-                          }`}
-                          title={item.vegType}
+              {items.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-8 text-center">
+                  <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--bg-cream)] text-[var(--accent-orange)]">
+                    <ShoppingBag className="h-7 w-7 stroke-[1.5]" />
+                  </div>
+                  <h2 className="font-display text-xl font-semibold text-[var(--ink-primary)]">
+                    Your cart is empty
+                  </h2>
+                  <p className="mt-2 max-w-[260px] text-sm text-[var(--ink-secondary)]">
+                    Browse 120 restaurants across 6 cities and add dishes to order directly with server-verified pricing.
+                  </p>
+                  <div className="mt-5 flex flex-wrap justify-center gap-2">
+                    <Link
+                      href="/restaurants"
+                      onClick={() => dialogRef.current?.close()}
+                      className="inline-flex items-center justify-center rounded-full bg-[var(--accent-orange)] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[var(--accent-orange-hover)]"
+                    >
+                      Browse restaurants
+                    </Link>
+                    <Link
+                      href="/orders"
+                      onClick={() => dialogRef.current?.close()}
+                      className="inline-flex items-center justify-center rounded-full border border-[var(--border-strong)] bg-white px-4 py-2.5 text-sm font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-orange)]"
+                    >
+                      Track orders
+                    </Link>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {restaurant && (
+                    <div className="flex items-center justify-between rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-cream)] px-4 py-3">
+                      <div>
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent-orange)]">
+                          {restaurant.id} · {restaurant.city ?? "India"}
+                        </p>
+                        <Link
+                          href={`/restaurants/${restaurant.id}`}
+                          onClick={() => dialogRef.current?.close()}
+                          className="text-sm font-semibold text-[var(--ink-primary)] hover:text-[var(--accent-orange)]"
                         >
-                          <span
-                            className={`h-1.5 w-1.5 rounded-full ${
-                              item.vegType === "veg"
-                                ? "bg-green-700"
-                                : item.vegType === "egg"
-                                  ? "bg-amber-700"
-                                  : "bg-red-700"
-                            }`}
-                          />
-                        </span>
-                        <p className="truncate text-sm font-medium text-[var(--ink-primary)]">
-                          {item.name}
-                        </p>
+                          {restaurant.name}
+                        </Link>
                       </div>
-                      <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
-                        {item.dishId} · {formatInr(item.price)} each
-                        {item.jainFriendly ? " · Jain" : ""}
-                      </p>
-                      {item.allergens.length > 0 && (
-                        <p className="mt-1 text-[11px] font-medium text-amber-800">
-                          Contains: {item.allergens.map(formatAllergenLabel).join(", ")}
-                        </p>
-                      )}
+                      <button
+                        type="button"
+                        disabled={cartLoading}
+                        onClick={() => void clearCart()}
+                        className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-white hover:text-red-700 disabled:opacity-60"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Clear
+                      </button>
                     </div>
+                  )}
 
-                    <div className="flex flex-col items-end gap-2">
-                      <div className="inline-flex items-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-cream)]">
-                        <button
-                          type="button"
-                          onClick={() => decrementItem(item.dishId)}
-                          aria-label={`Decrease quantity of ${item.name}`}
-                          className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--ink-primary)] hover:bg-[var(--bg-cream-deep)]"
-                        >
-                          <Minus className="h-3.5 w-3.5" />
-                        </button>
-                        <span className="min-w-6 text-center text-xs font-semibold">
-                          {item.quantity}
+                  {/* Budget status from server */}
+                  {budgetInr !== null && budgetInr > 0 && (
+                    <div className="rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-3.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--ink-primary)]">
+                          <Wallet className="h-3.5 w-3.5 text-[var(--accent-orange)]" />
+                          Profile budget
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => incrementItem(item.dishId)}
-                          aria-label={`Increase quantity of ${item.name}`}
-                          className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--ink-primary)] hover:bg-[var(--bg-cream-deep)]"
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-semibold text-[var(--ink-primary)]">
-                          {formatInr(item.price * item.quantity)}
+                        <span className="font-semibold text-[var(--ink-primary)]">
+                          {formatInr(budgetInr)}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => removeItem(item.dishId)}
-                          aria-label={`Remove ${item.name}`}
-                          className="text-[var(--ink-muted)] hover:text-red-700"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
                       </div>
+                      <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-cream-deep)]">
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${
+                            totals.budgetExceeded ? "bg-red-600" : "bg-[var(--accent-orange)]"
+                          }`}
+                          style={{ width: `${budgetPercent}%` }}
+                        />
+                      </div>
+                      <p
+                        className={`mt-1.5 text-xs ${
+                          totals.budgetExceeded
+                            ? "font-medium text-red-700"
+                            : "text-[var(--ink-secondary)]"
+                        }`}
+                      >
+                        {totals.budgetExceeded
+                          ? `Over budget by ${formatInr(totals.totalInr - budgetInr)} (${formatInr(totals.totalInr)} / ${formatInr(budgetInr)}) — additional approval required`
+                          : `${formatInr(totals.remainingBudgetInr)} remaining within your ${formatInr(budgetInr)} budget`}
+                      </p>
                     </div>
-                  </li>
-                ))}
-              </ul>
+                  )}
+
+                  {totals.highValueThresholdExceeded && !preview && (
+                    <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                      <p>
+                        <strong className="font-semibold">
+                          High-value order ({formatInr(totals.totalInr)} &gt;{" "}
+                          {formatInr(HIGH_VALUE_ORDER_THRESHOLD_INR)}).
+                        </strong>{" "}
+                        Explicit additional approval is required before placing this order.
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Server-persisted cart items */}
+                  <ul className="divide-y divide-[var(--border-warm)]">
+                    {items.map((item) => {
+                      const isMutating = pendingDishId === item.dishId;
+                      return (
+                        <li
+                          key={item.dishId}
+                          className="flex items-start justify-between gap-3 py-3.5"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[3px] border ${
+                                  item.vegType === "VEG"
+                                    ? "border-green-700"
+                                    : item.vegType === "EGG"
+                                      ? "border-amber-700"
+                                      : "border-red-700"
+                                }`}
+                                title={item.vegType}
+                              >
+                                <span
+                                  className={`h-1.5 w-1.5 rounded-full ${
+                                    item.vegType === "VEG"
+                                      ? "bg-green-700"
+                                      : item.vegType === "EGG"
+                                        ? "bg-amber-700"
+                                        : "bg-red-700"
+                                  }`}
+                                />
+                              </span>
+                              <p className="truncate text-sm font-medium text-[var(--ink-primary)]">
+                                {item.name}
+                              </p>
+                            </div>
+                            <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
+                              {item.dishId} · {formatInr(item.unitPriceInr)} each
+                              {item.isJainFriendly ? " · Jain" : ""}
+                            </p>
+                            {item.allergens.length > 0 && (
+                              <p className="mt-1 text-[11px] font-medium text-amber-800">
+                                Contains: {item.allergens.map(formatAllergenLabel).join(", ")}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex flex-col items-end gap-2">
+                            <div className="inline-flex items-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-cream)]">
+                              <button
+                                type="button"
+                                disabled={isMutating}
+                                onClick={() => void decrementItem(item.dishId)}
+                                aria-label={`Decrease quantity of ${item.name}`}
+                                className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--ink-primary)] hover:bg-[var(--bg-cream-deep)] disabled:opacity-50"
+                              >
+                                <Minus className="h-3.5 w-3.5" />
+                              </button>
+                              <span className="min-w-6 text-center text-xs font-semibold">
+                                {isMutating ? (
+                                  <Loader2 className="mx-auto h-3 w-3 animate-spin" />
+                                ) : (
+                                  item.quantity
+                                )}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={isMutating}
+                                onClick={() => void incrementItem(item.dishId)}
+                                aria-label={`Increase quantity of ${item.name}`}
+                                className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--ink-primary)] hover:bg-[var(--bg-cream-deep)] disabled:opacity-50"
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-semibold text-[var(--ink-primary)]">
+                                {formatInr(item.lineTotalInr)}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={isMutating}
+                                onClick={() => void removeItem(item.dishId)}
+                                aria-label={`Remove ${item.name}`}
+                                className="text-[var(--ink-muted)] hover:text-red-700 disabled:opacity-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+
+                  {/* Delivery address & preview confirmation section */}
+                  <div className="space-y-3 rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-cream)]/60 p-4">
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                        Delivery Address
+                      </span>
+                      <input
+                        type="text"
+                        value={deliveryAddress}
+                        onChange={(e) => setDeliveryAddress(e.target.value)}
+                        placeholder="Enter delivery address to confirm"
+                        className="w-full rounded-xl border border-[var(--border-warm)] bg-white px-3 py-2 text-xs focus:border-[var(--accent-orange)] focus:outline-none"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                        Instructions (optional)
+                      </span>
+                      <input
+                        type="text"
+                        value={specialInstructions}
+                        onChange={(e) => setSpecialInstructions(e.target.value)}
+                        placeholder="Gate code, cutlery note, etc."
+                        className="w-full rounded-xl border border-[var(--border-warm)] bg-white px-3 py-2 text-xs focus:border-[var(--accent-orange)] focus:outline-none"
+                      />
+                    </label>
+
+                    {preview && (
+                      <div className="rounded-xl border-2 border-[var(--accent-orange)] bg-white p-3.5 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 font-bold text-[var(--ink-primary)]">
+                            <ShieldCheck className="h-4 w-4 text-[var(--accent-orange)]" />
+                            Order Preview Verified
+                          </span>
+                          <button
+                            type="button"
+                            onClick={clearPreview}
+                            className="text-[11px] font-medium text-[var(--ink-muted)] hover:underline"
+                          >
+                            Edit
+                          </button>
+                        </div>
+                        <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-[var(--ink-secondary)]">
+                          <Clock className="h-3 w-3" />
+                          ETA ~{preview.estimatedDeliveryMinutes ?? "—"} min · Expires{" "}
+                          {new Date(preview.expiresAt).toLocaleTimeString([], {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </p>
+
+                        {preview.requiresAdditionalConfirmation && (
+                          <div className="mt-2.5 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-amber-950">
+                            <p className="font-semibold">Additional approval required</p>
+                            <p className="mt-0.5 text-[11px]">
+                              {preview.additionalConfirmationReason}
+                            </p>
+                            <label className="mt-2 flex cursor-pointer items-center gap-2 font-semibold">
+                              <input
+                                type="checkbox"
+                                checked={confirmHighValue}
+                                onChange={(e) => setConfirmHighValue(e.target.checked)}
+                                className="accent-[var(--accent-orange)]"
+                              />
+                              I explicitly approve this {formatInr(preview.totalInr)} order
+                            </label>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
 
-        {items.length > 0 && (
+        {isAuthenticated && items.length > 0 && (
           <div className="border-t border-[var(--border-warm)] bg-[var(--bg-cream)] px-6 py-4">
             <dl className="space-y-1.5 text-sm">
               <div className="flex justify-between text-[var(--ink-secondary)]">
@@ -347,26 +734,51 @@ export function CartDrawer() {
                   {formatInr(totals.subtotalInr)}
                 </dd>
               </div>
-              <div className="flex justify-between text-xs text-[var(--ink-muted)]">
-                <dt>Delivery fee & taxes</dt>
-                <dd>Calculated at checkout (Phase 5)</dd>
+              <div className="flex justify-between text-xs text-[var(--ink-secondary)]">
+                <dt>Delivery fee</dt>
+                <dd>{formatInr(totals.deliveryFeeInr)}</dd>
+              </div>
+              <div className="flex justify-between text-xs text-[var(--ink-secondary)]">
+                <dt>Taxes</dt>
+                <dd>{formatInr(totals.taxInr)}</dd>
               </div>
               <div className="flex justify-between border-t border-[var(--border-strong)] pt-2 text-base font-bold text-[var(--ink-primary)]">
-                <dt>Estimated Total</dt>
-                <dd>{formatInr(totals.subtotalInr)}</dd>
+                <dt>Total</dt>
+                <dd>{formatInr(totals.totalInr)}</dd>
               </div>
             </dl>
 
-            <button
-              type="button"
-              disabled
-              className="mt-4 flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-full bg-[var(--ink-primary)]/80 px-5 py-3 text-sm font-semibold text-white"
-            >
-              <Lock className="h-4 w-4" />
-              Order placement unlocks in Phase 5–8
-            </button>
+            {preview ? (
+              <button
+                type="button"
+                disabled={checkoutBusy}
+                onClick={() => void handleConfirmOrder()}
+                className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-[var(--accent-orange)] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--accent-orange-hover)] disabled:opacity-60"
+              >
+                {checkoutBusy ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4" />
+                )}
+                Confirm &amp; Place Order ({formatInr(preview.totalInr)})
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={checkoutBusy}
+                onClick={() => void handlePreviewOrder()}
+                className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-[var(--ink-primary)] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--accent-orange)] disabled:opacity-60"
+              >
+                {checkoutBusy ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <ShieldCheck className="h-4 w-4" />
+                )}
+                Preview Order
+              </button>
+            )}
             <p className="mt-2 text-center text-[11px] leading-relaxed text-[var(--ink-muted)]">
-              Preview cart only — no order has been placed. Real checkout requires backend dietary checks, allergen validation, and single-use confirmation IDs.
+              Totals are calculated by PostgreSQL. No order is placed until you explicitly confirm the preview.
             </p>
           </div>
         )}
@@ -383,7 +795,7 @@ export function CartDrawer() {
           Start a new cart?
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-[var(--ink-secondary)]">
-          Your preview cart currently has items from{" "}
+          Your cart currently has items from{" "}
           <strong className="text-[var(--ink-primary)]">{restaurant?.name}</strong>. Would you like to replace them with{" "}
           <strong className="text-[var(--ink-primary)]">{pendingSwitch?.dish.name}</strong> from{" "}
           <strong className="text-[var(--ink-primary)]">{pendingSwitch?.restaurant.name}</strong>?
@@ -399,7 +811,7 @@ export function CartDrawer() {
           </button>
           <button
             type="button"
-            onClick={confirmSwitchAndAdd}
+            onClick={() => void confirmSwitchAndAdd()}
             className="rounded-full bg-[var(--accent-orange)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--accent-orange-hover)]"
           >
             Replace cart

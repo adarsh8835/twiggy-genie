@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, Clock, Flame, Leaf, Minus, Plus, Star } from "lucide-react";
+import { AlertCircle, Clock, Flame, Leaf, Loader2, Minus, Plus, Star } from "lucide-react";
 import {
   formatAllergenLabel,
   formatInr,
@@ -80,9 +80,10 @@ function SpiceMeter({ level }: { level: number }) {
 }
 
 export function DishRow({ restaurant, dish }: DishRowProps) {
-  const { addItem, incrementItem, decrementItem, getItemQuantity } = useCart();
+  const { addItem, incrementItem, decrementItem, getItemQuantity, pendingDishId } = useCart();
   const quantity = getItemQuantity(dish.id);
   const isClosed = !restaurant.is_open;
+  const isBusy = pendingDishId === dish.id;
 
   return (
     <article className="card-surface flex flex-col justify-between gap-4 rounded-2xl p-5 transition-colors hover:border-[var(--border-strong)] sm:flex-row sm:items-center">
@@ -153,20 +154,22 @@ export function DishRow({ restaurant, dish }: DishRowProps) {
           <div className="inline-flex items-center rounded-full border border-[var(--accent-orange)] bg-[var(--accent-orange-soft)] p-1 shadow-xs">
             <button
               type="button"
-              onClick={() => decrementItem(dish.id)}
+              disabled={isBusy}
+              onClick={() => void decrementItem(dish.id)}
               aria-label={`Remove one ${dish.name}`}
-              className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--accent-orange)] transition-colors hover:bg-white"
+              className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--accent-orange)] transition-colors hover:bg-white disabled:opacity-50"
             >
               <Minus className="h-4 w-4" />
             </button>
             <span className="min-w-8 text-center text-sm font-bold text-[var(--ink-primary)]">
-              {quantity}
+              {isBusy ? <Loader2 className="mx-auto h-3.5 w-3.5 animate-spin" /> : quantity}
             </span>
             <button
               type="button"
-              onClick={() => incrementItem(dish.id)}
+              disabled={isBusy}
+              onClick={() => void incrementItem(dish.id)}
               aria-label={`Add one more ${dish.name}`}
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent-orange)] text-white transition-colors hover:bg-[var(--accent-orange-hover)]"
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent-orange)] text-white transition-colors hover:bg-[var(--accent-orange-hover)] disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
             </button>
@@ -174,10 +177,11 @@ export function DishRow({ restaurant, dish }: DishRowProps) {
         ) : (
           <button
             type="button"
-            onClick={() => addItem(restaurant, dish)}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-orange)] bg-white px-5 py-2 text-sm font-semibold text-[var(--accent-orange)] shadow-xs transition-colors hover:bg-[var(--accent-orange)] hover:text-white"
+            disabled={isBusy}
+            onClick={() => void addItem(restaurant, dish)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-orange)] bg-white px-5 py-2 text-sm font-semibold text-[var(--accent-orange)] shadow-xs transition-colors hover:bg-[var(--accent-orange)] hover:text-white disabled:opacity-60"
           >
-            <Plus className="h-4 w-4" />
+            {isBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
             Add
           </button>
         )}

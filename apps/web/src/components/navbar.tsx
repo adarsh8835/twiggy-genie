@@ -64,6 +64,16 @@ export function Navbar() {
               Restaurants
             </Link>
             <Link
+              href="/orders"
+              className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
+                pathname.startsWith("/orders")
+                  ? "bg-[var(--accent-orange-soft)] text-[var(--accent-orange)]"
+                  : "text-[var(--ink-secondary)] hover:bg-[var(--bg-cream-deep)] hover:text-[var(--ink-primary)]"
+              }`}
+            >
+              Orders
+            </Link>
+            <Link
               href="/chat"
               className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors ${
                 pathname.startsWith("/chat")
@@ -109,7 +119,7 @@ export function Navbar() {
               <span className="hidden sm:inline">Cart</span>
               {totals.itemCount > 0 ? (
                 <span className="inline-flex items-center gap-1 rounded-full bg-white/18 px-2 py-0.5 text-[11px] font-bold">
-                  {totals.itemCount} · {formatInr(totals.subtotalInr)}
+                  {totals.itemCount} · {formatInr(totals.totalInr)}
                 </span>
               ) : (
                 <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white/18 px-1.5 text-[11px] font-bold">

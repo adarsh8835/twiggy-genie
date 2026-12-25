@@ -1,14 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Leaf,
   RotateCcw,
   Search,
   ShieldAlert,
+  ShieldCheck,
   UtensilsCrossed,
 } from "lucide-react";
+import { useCart } from "@/components/cart-provider";
 import { DishRow } from "@/components/dish-row";
+import { fetchLiveMenu } from "@/lib/commerce-api";
 import {
   formatAllergenLabel,
   formatInr,
@@ -23,12 +26,59 @@ interface MenuBrowserProps {
 }
 
 export function MenuBrowser({ restaurant, dishes }: MenuBrowserProps) {
+  const { sessionToken, profile } = useCart();
   const [query, setQuery] = useState("");
   const [vegFilter, setVegFilter] = useState<"all" | VegType>("all");
   const [jainOnly, setJainOnly] = useState(false);
   const [excludedAllergens, setExcludedAllergens] = useState<string[]>([]);
   const [maxPrice, setMaxPrice] = useState<number>(0); // 0 = no limit
   const [minSpice, setMinSpice] = useState<number>(0);
+  const [liveRestaurantOpen, setLiveRestaurantOpen] = useState<boolean>(restaurant.is_open);
+  const [liveDishesById, setLiveDishesById] = useState<Map<string, { priceInr: number; isAvailable: boolean }> | null>(null);
+
+  // Sync live menu availability & pricing from GET /api/restaurants/:id/menu (graceful SSG fallback during cold starts)
+  useEffect(() => {
+    const controller = new AbortController();
+    async function syncMenu() {
+      try {
+        const live = await fetchLiveMenu(restaurant.id, sessionToken, {
+          signal: controller.signal,
+          timeoutMs: 8000,
+        });
+        if (controller.signal.aborted) return;
+        setLiveRestaurantOpen(live.restaurant.isOpen);
+        const byId = new Map<string, { priceInr: number; isAvailable: boolean }>();
+        for (const d of live.dishes) {
+          byId.set(d.id, { priceInr: d.priceInr, isAvailable: d.isAvailable });
+        }
+        setLiveDishesById(byId);
+      } catch {
+        // Keep static menu display gracefully if API is waking up
+      }
+    }
+    void syncMenu();
+    return () => controller.abort();
+  }, [restaurant.id, sessionToken]);
+
+  const effectiveRestaurant = useMemo(
+    () => ({ ...restaurant, is_open: liveRestaurantOpen }),
+    [restaurant, liveRestaurantOpen],
+  );
+
+  const effectiveDishes = useMemo(
+    () =>
+      dishes
+        .filter((d) => {
+          if (!liveDishesById) return true;
+          const live = liveDishesById.get(d.id);
+          return live ? live.isAvailable : true;
+        })
+        .map((d) => {
+          const live = liveDishesById?.get(d.id);
+          return live ? { ...d, price: live.priceInr } : d;
+        }),
+    [dishes, liveDishesById],
+  );
 
   const availableAllergens = useMemo(() => {
     const set = new Set<string>();
@@ -55,7 +105,7 @@ export function MenuBrowser({ restaurant, dishes }: MenuBrowserProps) {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return dishes.filter((dish) => {
+    return effectiveDishes.filter((dish) => {
       if (vegFilter !== "all" && dish.veg_type !== vegFilter) return false;
       if (jainOnly && !dish.jain_friendly) return false;
       if (maxPrice > 0 && dish.price > maxPrice) return false;
@@ -68,7 +118,7 @@ export function MenuBrowser({ restaurant, dishes }: MenuBrowserProps) {
       }
       return true;
     });
-  }, [dishes, query, vegFilter, jainOnly, excludedAllergens, maxPrice, minSpice]);
+  }, [effectiveDishes, query, vegFilter, jainOnly, excludedAllergens, maxPrice, minSpice]);
 
   const hasFilters = Boolean(
     query.trim() ||
@@ -196,6 +246,21 @@ export function MenuBrowser({ restaurant, dishes }: MenuBrowserProps) {
         </div>
       </div>
 
+      {/* Active profile server safety note */}
+      {profile && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/75 px-4 py-2.5 text-xs text-emerald-900">
+          <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-700" />
+          <span>
+            Live server safety active:{" "}
+            <strong className="capitalize">{profile.diet ?? "custom"}</strong>
+            {profile.allergens.length > 0
+              ? ` · Blocking ${profile.allergens.map(formatAllergenLabel).join(", ")}`
+              : ""}
+            {profile.budget ? ` · Budget ${formatInr(profile.budget)}` : ""}
+          </span>
+        </div>
+      )}
+
       {/* Results count */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-[var(--ink-secondary)]">
@@ -242,7 +307,7 @@ export function MenuBrowser({ restaurant, dishes }: MenuBrowserProps) {
       ) : (
         <div className="space-y-3.5">
           {filtered.map((dish) => (
-            <DishRow key={dish.id} restaurant={restaurant} dish={dish} />
+            <DishRow key={dish.id} restaurant={effectiveRestaurant} dish={dish} />
           ))}
         </div>
       )}

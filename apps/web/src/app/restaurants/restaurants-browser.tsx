@@ -1,9 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { RotateCcw, Search, SlidersHorizontal, Utensils } from "lucide-react";
+import { useCart } from "@/components/cart-provider";
 import { RestaurantCard } from "@/components/restaurant-card";
+import { fetchLiveRestaurants } from "@/lib/commerce-api";
 import {
   DATASET_CITIES,
   formatPriceBand,
@@ -23,6 +25,7 @@ export function RestaurantsBrowser({
 }: RestaurantsBrowserProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { sessionToken } = useCart();
 
   const [query, setQuery] = useState(searchParams.get("q") ?? "");
   const [city, setCity] = useState(searchParams.get("city") ?? "");
@@ -30,6 +33,57 @@ export function RestaurantsBrowser({
   const [priceBand, setPriceBand] = useState<string>(searchParams.get("price") ?? "");
   const [openOnly, setOpenOnly] = useState(searchParams.get("open") === "true");
   const [sortBy, setSortBy] = useState<SortOption>("rating");
+  const [liveOverrides, setLiveOverrides] = useState<
+    Record<string, { is_open: boolean; rating: number; open_hours: string }>
+  >({});
+
+  // Sync live open/closed status and ratings from GET /api/restaurants (gracefully falls back to SSG data during cold starts)
+  useEffect(() => {
+    const controller = new AbortController();
+    async function syncLiveStatus() {
+      try {
+        const [page1, page2] = await Promise.all([
+          fetchLiveRestaurants({ page: 1, limit: 100 }, sessionToken, {
+            signal: controller.signal,
+            timeoutMs: 8000,
+          }),
+          fetchLiveRestaurants({ page: 2, limit: 100 }, sessionToken, {
+            signal: controller.signal,
+            timeoutMs: 8000,
+          }),
+        ]);
+        if (controller.signal.aborted) return;
+        const next: Record<string, { is_open: boolean; rating: number; open_hours: string }> = {};
+        for (const r of [...page1.restaurants, ...page2.restaurants]) {
+          next[r.id] = {
+            is_open: r.isOpen,
+            rating: r.rating,
+            open_hours: r.openHours ?? "",
+          };
+        }
+        setLiveOverrides(next);
+      } catch {
+        // Keep static catalog data seamlessly if API is waking up
+      }
+    }
+    void syncLiveStatus();
+    return () => controller.abort();
+  }, [sessionToken]);
+
+  const effectiveRestaurants = useMemo(
+    () =>
+      restaurants.map((r) => {
+        const live = liveOverrides[r.id];
+        if (!live) return r;
+        return {
+          ...r,
+          is_open: live.is_open,
+          rating: live.rating,
+          open_hours: live.open_hours || r.open_hours,
+        };
+      }),
+    [restaurants, liveOverrides],
+  );
 
   function syncUrl(next: {
     q?: string;
@@ -60,7 +114,7 @@ export function RestaurantsBrowser({
 
   const filtered = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
-    const list = restaurants.filter((r) => {
+    const list = effectiveRestaurants.filter((r) => {
       if (city && r.city !== city) return false;
       if (cuisine && r.cuisine !== cuisine) return false;
       if (priceBand && String(r.price_band) !== priceBand) return false;
@@ -85,7 +139,7 @@ export function RestaurantsBrowser({
       sorted.sort((a, b) => a.price_band - b.price_band || b.rating - a.rating);
     }
     return sorted;
-  }, [restaurants, query, city, cuisine, priceBand, openOnly, sortBy]);
+  }, [effectiveRestaurants, query, city, cuisine, priceBand, openOnly, sortBy]);
 
   const hasActiveFilters = Boolean(query.trim() || city || cuisine || priceBand || openOnly);
   const openCount = useMemo(() => filtered.filter((r) => r.is_open).length, [filtered]);
