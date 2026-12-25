@@ -20,7 +20,7 @@ This document transparently discloses how AI models and tooling are used both **
 | --- | --- | --- |
 | Code scaffolding, refactoring & bug fixes | AI coding assistant used across monorepo TypeScript, React/Next.js, Express, Prisma, and Vitest files | Verified with `pnpm db:validate`, `pnpm typecheck`, `pnpm lint`, offline + live Neon Vitest suites, `pnpm build`, and `git diff --check`. |
 | Original editorial food photography | AI image generation saved locally as optimized 4:3 JPEGs under `apps/web/public/images/` and `apps/web/public/images/dishes/` (zero copyrighted third-party images hotlinked) | Visually inspected every generated image for dish accuracy, absence of text/watermarks, and SHA-256 uniqueness (`35` unique files, `0` duplicates). **32 / 46** base dishes (`2,104 / 3,000` rows, `70.1%`) currently have exact generated photographs; **14 / 46** base dishes (`896 / 3,000` rows, `29.9%`) remain category-level due to `HTTP 429` image quota reset pending. |
-| Documentation & architecture diagrams | Drafted and audited against actual source code, schemas, and test outputs | Verified links, removed outdated placeholders, and flagged missing evaluation report artifacts explicitly rather than fabricating data. |
+| Documentation & architecture diagrams | Drafted and audited against actual source code, schemas, and test outputs | Verified links, removed outdated status wording, and archived the reproducible `39/40` evaluation report rather than fabricating data. |
 
 ---
 

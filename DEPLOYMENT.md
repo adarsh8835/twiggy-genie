@@ -1,6 +1,6 @@
 # Twiggy Genie — Deployment Guide
 
-> **Deployment status:** No production deployment has been executed yet. All hostnames and secrets below are placeholders — replace them in your hosting provider's secret manager, never in source control.
+> **Deployment status:** Deployed live — Frontend on Vercel (`https://twiggy-genie-sigma-lovat.vercel.app/`), API & Remote MCP on Render (`https://twiggy-genie-9jha.onrender.com`), Database on Neon PostgreSQL. Never commit secrets to source control; manage all values in each hosting provider's secret manager.
 
 ---
 

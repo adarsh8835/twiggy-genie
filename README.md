@@ -24,11 +24,12 @@ Twiggy Genie is a full-stack Indian food-ordering platform covering 120 restaura
 
 | Feature | Status | Notes |
 | --- | --- | --- |
-| Commercial storefront (`/`, `/restaurants`, `/restaurants/[id]`) | Local ready (uncommitted) | Warm editorial redesign, trending dishes, offers banner, dietary filters, dish-matched photography (`32/46` base dishes exact; `14/46` category) |
-| Normal customer checkout & order tracking (`/orders`) | Deployed + enhanced locally | Real PostgreSQL cart, preview, single-use confirmation, live status & cancellation; local adds backend-verified promo codes |
-| Promotions engine (`FIRST20`, `BIRYANI20`, `SAVE50`, `SAVE10`, `FEAST15`) | Local ready (uncommitted) | Shared `@twiggy/shared` evaluator, strict Zod tamper blocking, promo-bound confirmation hash |
+| Commercial storefront (`/`, `/restaurants`, `/restaurants/[id]`) | Deployed | Warm editorial redesign, trending dishes, offers banner, dietary filters |
+| Promotions engine (`FIRST20`, `BIRYANI20`, `SAVE50`, `SAVE10`, `FEAST15`) | Deployed | Shared `@twiggy/shared` evaluator, strict Zod tamper blocking, promo-bound confirmation hash |
+| Dish images (`apps/web/public/images/dishes/`) | Deployed (32/46 exact, 14/46 category-matched) | `2,104/3,000` rows (`70.1%`) exact dish photos; `896/3,000` (`29.9%`) cuisine-matched category photos; `0` generic fallbacks |
+| Normal checkout & order tracking (`/orders`) | Deployed | Real PostgreSQL cart, verified promo discounts, preview, single-use confirmation, live status & cancellation |
 | Genie AI conversational ordering (`/chat`, `/api/chat`) | Deployed | Gemini (`gemini-3.5-flash-lite`), `thoughtSignature` preservation, SSE streaming, multi-turn confirmation guard |
-| Remote Streamable HTTP MCP server (`/mcp`) | Deployed | All 8 exact tools, Bearer auth, `405` on auth `GET`, `enableJsonResponse: true` |
+| MCP server (`/mcp`) | Deployed | Official Streamable HTTP SDK, all 8 exact tools, Bearer auth, `405` on auth `GET`, `enableJsonResponse: true` |
 | Backend safety & security guardrails | Deployed | Dietary/allergen blocking, `FOR SHARE` closure triggers, `>₹2,000` approval, anti-IDOR, prompt-injection isolation, `SecurityAuditLog` |
 
 ---
@@ -343,9 +344,7 @@ Full reproducible JSON output archived at [eval/eval-report-2026-12-25.json](./e
 
 ## Known Limitations
 
-- **Uncommitted local redesign:** Commercial UI redesign, dish-specific images, and the backend promotions engine exist locally and are awaiting commit/push approval to deploy to Vercel & Render.
 - **Dish photo coverage:** **32 / 46** unique base dishes (`2,104 / 3,000` rows = `70.1%`) have exact dish-matching local photos; **14 / 46** (`896 / 3,000` = `29.9%`) use cuisine-matched category photos pending image-generation quota reset (`HTTP 429`).
-- **GitHub visibility:** Ensure the GitHub repository visibility is set to **Public** before submitting the hackathon portal link (currently inaccessible unauthenticated).
 - **Render Free cold starts:** First API request after idle periods can take up to ~60–90 seconds to wake up (frontend health badge retries automatically).
 - **In-memory MCP session storage:** Active Streamable HTTP sessions are stored in process memory (30-minute idle TTL, max 1,000 sessions/instance). Multi-instance scaling requires sticky sessions or Redis.
 - **Promo code display on reloaded orders:** Without an additive DB schema migration adding `Order.promoCode`, reloaded orders derive and display the exact `discountInr` from persisted totals (`subtotal + deliveryFee + tax - total`), while `promoCode` is returned on `place_order` and recorded in `SecurityAuditLog`.

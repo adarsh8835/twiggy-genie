@@ -44,7 +44,7 @@ Full machine-readable output is archived in [eval/eval-report-2026-12-25.json](.
 | Input / output tokens | **706,169 / 7,763** |
 | Estimated API cost | **\$0.073722 USD** *(indicative Flash-Lite rate: \$0.10 in / \$0.40 out per 1M tokens)* |
 
-> *Historical note:* Earlier documentation cited an unarchived `40/40` run (`112` tool calls, `~13.95s` avg latency, `\$0.060969`). That unarchived run has been superseded here by the reproducible `39/40` report committed locally at [eval/eval-report-2026-12-25.json](./eval/eval-report-2026-12-25.json).
+> *Historical note:* Earlier documentation cited an unarchived `40/40` run (`112` tool calls, `~13.95s` avg latency, `\$0.060969`). That unarchived run has been superseded here by the reproducible `39/40` report archived at [eval/eval-report-2026-12-25.json](./eval/eval-report-2026-12-25.json).
 
 Reproduce locally:
 

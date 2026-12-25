@@ -13,7 +13,7 @@ Twiggy Genie implements a **Remote Streamable HTTP MCP server** powered by the o
 | `DELETE` | `/mcp` | `401 Unauthorized` | Closes and removes the owned MCP session (`Mcp-Session-Id`). |
 
 - **Local URL:** `http://localhost:4000/mcp`
-- **Production URL:** `https://twiggy-genie-9jha.onrender.com/mcp` *(currently check Render dashboard status — see submission audit)*
+- **Production URL:** `https://twiggy-genie-9jha.onrender.com/mcp` *(first request after idle sleep may wake up Render Free)*
 - **Session isolation:** Each `initialize` request creates a dedicated `McpServer` bound to the authenticated `userId` (`30 min` idle TTL, max `1,000` sessions/instance). Cross-user `Mcp-Session-Id` reuse returns `403` and logs a `SecurityAuditLog` event.
 
 ---

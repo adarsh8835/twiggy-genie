@@ -5,7 +5,7 @@
 ## Phase Progress
 
 - [x] **Phase 1** — Engineering foundation *(complete)*
-- [x] **Phase 2** — Commercial frontend and user experience *(local redesign & dish-image pass complete; awaiting commit/push/deploy)*
+- [x] **Phase 2** — Commercial frontend and user experience *(deployed to Vercel at commit `6519037`)*
 - [x] **Phase 3** — Authentication and user profiles (`POST /api/eval/token`, `GET /api/me`, HMAC-SHA-256 `EvalSession`)
 - [x] **Phase 4** — Real restaurant and menu database (`120` restaurants, `3,000` dishes in Neon PostgreSQL, idempotent importer)
 - [x] **Phase 5** — Commerce API, cart, promotions, and orders (REST routes, preview, single-use confirmation, tracking, cancellation)
@@ -13,7 +13,7 @@
 - [x] **Phase 7** — Genie AI agent and conversational ordering (Gemini `gemini-3.5-flash-lite`, `thoughtSignature`, SSE, confirmation guard)
 - [x] **Phase 8** — Backend-enforced safety and security (`CHECK` constraints, `FOR SHARE` triggers, anti-IDOR, prompt-injection isolation, audit logs)
 - [x] **Phase 9** — Automated tests and evaluation harness (`99/99` offline + `4/4` live Neon commerce + `1/1` live Neon MCP + `eval/run-eval.ts`)
-- [ ] **Phase 10** — Final public submission & latest deploy *(Vercel & Render are live, but latest local commits are not yet pushed/deployed and GitHub visibility is still private)*
+- [ ] **Phase 10** — Final public submission *(Vercel, Render, and Neon are live with commit `6519037`; complete final portal submission check)*
 
 ---
 
@@ -57,7 +57,7 @@
 
 ### Normal Customer Ordering & Promotions
 - [x] Independent normal restaurant checkout connected to live commerce REST APIs (`/restaurants`, `/restaurants/[id]`, Cart Drawer, `/orders`)
-- [x] Shared backend-enforced promotions engine (`FIRST20`, `BIRYANI20`, `SAVE50`, `SAVE10`, `FEAST15`; strict `.strict()` Zod tamper rejection; promo-bound `cartSnapshotHash`) *(local uncommitted)*
+- [x] Shared backend-enforced promotions engine (`FIRST20`, `BIRYANI20`, `SAVE50`, `SAVE10`, `FEAST15`; strict `.strict()` Zod tamper rejection; promo-bound `cartSnapshotHash`) *(deployed)*
 
 ### Evaluation & Verification
 - [x] Automated evaluation script executing official intents against real Gemini + Neon PostgreSQL (`eval/run-eval.ts`)
@@ -67,7 +67,7 @@
 ---
 
 ## Quality & UX Standards
-- [x] Commercial Twiggy Genie brand identity (warm ivory, deep charcoal, saffron accents) *(local uncommitted)*
+- [x] Commercial Twiggy Genie brand identity (warm ivory, deep charcoal, saffron accents) *(deployed)*
 - [x] Responsive UI with Lucide icons, native `<dialog>` cart drawer, sticky mobile nav, and reduced-motion-safe CSS
 - [x] Dish-specific local food photography: **32/46** base dishes (`2,104/3,000` rows, `70.1%`) exact; **14/46** (`896/3,000`, `29.9%`) category-level pending image quota reset (`HTTP 429`)
 - [x] Meaningful loading, empty, and error states
@@ -77,9 +77,7 @@
 ---
 
 ## Remaining External / Submission Actions
-- [ ] Change GitHub repository visibility from **Private** to **Public** before submitting the portal link (requires user approval)
-- [ ] Verify GitHub repository `created_at` date is after `21 Dec 2026, 12:00 AM IST` (earliest local commit is `2026-12-22T06:58:22+05:30`)
-- [ ] Commit, push, and deploy latest local changes (commercial UI, dish images, promotions, updated docs)
-- [ ] Complete incognito visual check on deployed Vercel URL after deploy
+- [ ] Confirm GitHub repository visibility is **Public** and `created_at` is after `21 Dec 2026, 12:00 AM IST` (earliest local commit is `2026-12-22T06:58:22+05:30`)
+- [ ] Complete incognito visual check on deployed Vercel URL
 - [ ] Optional: generate remaining 14 dish photos once image quota resets (~`2026-12-26 02:01 IST`)
 - [ ] Submit locked links on the Bharat AI Hackathon portal before **`27 Dec 2026, 11:59 PM IST`**
