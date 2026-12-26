@@ -119,6 +119,42 @@ describe("dish-images mapping registry", () => {
     expect(getDishImageSrc("Idli Sambar (Large)", "South Indian")).toBe(
       "/images/south-indian-idli.jpg",
     );
+    expect(getDishImageSrc("Chettinad Chicken", "South Indian")).toBe(
+      "/images/dishes/chettinad-chicken.jpg",
+    );
+    expect(getDishImageSrc("Chicken Kathi Roll (Regular)", "Street Food")).toBe(
+      "/images/dishes/chicken-kathi-roll.jpg",
+    );
+    expect(getDishImageSrc("Dabeli (Special)", "Street Food")).toBe(
+      "/images/dishes/dabeli.jpg",
+    );
+    expect(getDishImageSrc("Egg Fried Rice", "Chinese")).toBe(
+      "/images/dishes/egg-fried-rice.jpg",
+    );
+    expect(getDishImageSrc("Fruit Custard (Regular)", "Desserts")).toBe(
+      "/images/dishes/fruit-custard.jpg",
+    );
+    expect(getDishImageSrc("Grilled Chicken Bowl (Combo)", "Healthy")).toBe(
+      "/images/dishes/grilled-chicken-bowl.jpg",
+    );
+    expect(getDishImageSrc("Jeera Rice (Combo)", "North Indian")).toBe(
+      "/images/dishes/jeera-rice.jpg",
+    );
+    expect(getDishImageSrc("Kung Pao Chicken (Large)", "Chinese")).toBe(
+      "/images/dishes/kung-pao-chicken.jpg",
+    );
+    expect(getDishImageSrc("Lemon Rice (Large)", "South Indian")).toBe(
+      "/images/dishes/lemon-rice.jpg",
+    );
+    expect(getDishImageSrc("Quinoa Salad (Regular)", "Healthy")).toBe(
+      "/images/dishes/quinoa-salad.jpg",
+    );
+    expect(getDishImageSrc("Rava Upma (Regular)", "South Indian")).toBe(
+      "/images/dishes/rava-upma.jpg",
+    );
+    expect(getDishImageSrc("Rogan Josh (Special)", "North Indian")).toBe(
+      "/images/dishes/rogan-josh.jpg",
+    );
   });
 
   it("maps all 3,000 dataset dishes without falling back or mismatching cuisines", () => {

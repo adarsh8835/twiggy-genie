@@ -139,9 +139,10 @@ export const DISH_IMAGE_RULES: readonly DishImageRule[] = [
   },
   {
     key: "rogan josh",
-    src: "/images/dishes/butter-chicken.jpg",
-    matchType: "category",
-    exact: ["rogan josh", "mutton rogan josh"],
+    src: "/images/dishes/rogan-josh.jpg",
+    matchType: "exact",
+    exact: ["rogan josh", "mutton rogan josh", "kashmiri rogan josh"],
+    pattern: /\brogan\s+josh\b/,
   },
   {
     key: "aloo paratha",
@@ -152,9 +153,10 @@ export const DISH_IMAGE_RULES: readonly DishImageRule[] = [
   },
   {
     key: "jeera rice",
-    src: "/images/north-indian-thali.jpg",
-    matchType: "category",
-    exact: ["jeera rice", "steamed rice", "basmati rice"],
+    src: "/images/dishes/jeera-rice.jpg",
+    matchType: "exact",
+    exact: ["jeera rice", "cumin rice"],
+    pattern: /\bjeera\s+rice\b|\bcumin\s+rice\b/,
   },
 
   // ── Chinese (exact unique photographs first) ─────────────────────────────
@@ -188,15 +190,17 @@ export const DISH_IMAGE_RULES: readonly DishImageRule[] = [
   },
   {
     key: "egg fried rice",
-    src: "/images/chinese-fried-rice.jpg",
-    matchType: "category",
+    src: "/images/dishes/egg-fried-rice.jpg",
+    matchType: "exact",
     exact: ["egg fried rice"],
+    pattern: /\begg\s+fried\s+rice\b/,
   },
   {
     key: "kung pao chicken",
-    src: "/images/dishes/chilli-paneer.jpg",
-    matchType: "category",
-    exact: ["kung pao chicken", "chilli chicken"],
+    src: "/images/dishes/kung-pao-chicken.jpg",
+    matchType: "exact",
+    exact: ["kung pao chicken"],
+    pattern: /\bkung\s+pao\s+chicken\b/,
   },
 
   // ── South Indian ─────────────────────────────────────────────────────────
@@ -223,21 +227,24 @@ export const DISH_IMAGE_RULES: readonly DishImageRule[] = [
   },
   {
     key: "rava upma",
-    src: "/images/south-indian-uttapam.jpg",
-    matchType: "category",
-    exact: ["rava upma", "upma"],
+    src: "/images/dishes/rava-upma.jpg",
+    matchType: "exact",
+    exact: ["rava upma", "upma", "sooji upma"],
+    pattern: /\bupma\b/,
   },
   {
     key: "lemon rice",
-    src: "/images/south-indian-idli.jpg",
-    matchType: "category",
+    src: "/images/dishes/lemon-rice.jpg",
+    matchType: "exact",
     exact: ["lemon rice", "chitranna"],
+    pattern: /\blemon\s+rice\b|\bchitranna\b/,
   },
   {
     key: "chettinad chicken",
-    src: "/images/seafood-fish-curry.jpg",
-    matchType: "category",
+    src: "/images/dishes/chettinad-chicken.jpg",
+    matchType: "exact",
     exact: ["chettinad chicken", "chicken chettinad"],
+    pattern: /\bchettinad\s+chicken\b|\bchicken\s+chettinad\b/,
   },
 
   // ── Seafood ──────────────────────────────────────────────────────────────
@@ -300,15 +307,17 @@ export const DISH_IMAGE_RULES: readonly DishImageRule[] = [
   },
   {
     key: "quinoa salad",
-    src: "/images/healthy-buddha-bowl.jpg",
-    matchType: "category",
-    exact: ["quinoa salad", "quinoa bowl", "buddha bowl"],
+    src: "/images/dishes/quinoa-salad.jpg",
+    matchType: "exact",
+    exact: ["quinoa salad", "quinoa bowl"],
+    pattern: /\bquinoa\b/,
   },
   {
     key: "grilled chicken bowl",
-    src: "/images/healthy-buddha-bowl.jpg",
-    matchType: "category",
-    exact: ["grilled chicken bowl", "chicken bowl", "chicken salad"],
+    src: "/images/dishes/grilled-chicken-bowl.jpg",
+    matchType: "exact",
+    exact: ["grilled chicken bowl", "chicken bowl", "grilled chicken salad"],
+    pattern: /\bgrilled\s+chicken\b.*\bbowl\b/,
   },
 
   // ── Street Food ──────────────────────────────────────────────────────────
@@ -335,9 +344,10 @@ export const DISH_IMAGE_RULES: readonly DishImageRule[] = [
   },
   {
     key: "dabeli",
-    src: "/images/dishes/vada-pav.jpg",
-    matchType: "category",
+    src: "/images/dishes/dabeli.jpg",
+    matchType: "exact",
     exact: ["dabeli", "kutchi dabeli"],
+    pattern: /\bdabeli\b/,
   },
   {
     key: "pani puri",
@@ -348,9 +358,10 @@ export const DISH_IMAGE_RULES: readonly DishImageRule[] = [
   },
   {
     key: "chicken kathi roll",
-    src: "/images/street-food.jpg",
-    matchType: "category",
+    src: "/images/dishes/chicken-kathi-roll.jpg",
+    matchType: "exact",
     exact: ["chicken kathi roll", "kathi roll", "chicken roll"],
+    pattern: /\bkathi\s+roll\b|\bchicken\s+roll\b/,
   },
 
   // ── Desserts ─────────────────────────────────────────────────────────────
@@ -377,9 +388,10 @@ export const DISH_IMAGE_RULES: readonly DishImageRule[] = [
   },
   {
     key: "fruit custard",
-    src: "/images/desserts-rasmalai.jpg",
-    matchType: "category",
+    src: "/images/dishes/fruit-custard.jpg",
+    matchType: "exact",
     exact: ["fruit custard", "custard"],
+    pattern: /\bcustard\b/,
   },
   {
     key: "peanut chikki",
