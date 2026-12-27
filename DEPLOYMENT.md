@@ -108,6 +108,7 @@ Re-running `db:import` is safe and idempotent (`ON CONFLICT ("id") DO UPDATE`).
   pnpm --filter @twiggy/shared build && pnpm --filter @twiggy/web build
   ```
 - **Environment variable:** Set `NEXT_PUBLIC_API_URL` to your deployed API base URL **before** building (Next.js inlines `NEXT_PUBLIC_*` variables at build time).
+- **Frontend-only image/UI deployments:** Changes limited to `apps/web` (such as updating dish photographs under `apps/web/public/images/dishes/` or image mappings in `apps/web/src/lib/dish-images.ts`) deploy automatically via Vercel and do **not** require Prisma migrations, dataset re-imports, or API (`apps/api`) redeploys.
 - **CORS:** Add the deployed web origin (e.g., `https://<your-web-host>`) to `CORS_ORIGINS` on the API service.
 
 ---
@@ -137,13 +138,19 @@ Re-running `db:import` is safe and idempotent (`ON CONFLICT ("id") DO UPDATE`).
 
 Replace `<your-api-host>` and `<your-web-host>` with your real deployed domains:
 
-1. **API Health:**
+1. **API Root Information (`GET /`):**
+   ```bash
+   curl -i https://<your-api-host>/
+   ```
+   Expect HTTP `200` with JSON containing `"service": "Twiggy Genie API"`, `"status": "ok"`, `"health": "/health"`, and `"mcp": "/mcp"` (no secrets or internal paths).
+
+2. **API Health:**
    ```bash
    curl -i https://<your-api-host>/health
    ```
    Expect HTTP `200`, `"status": "ok"`, `"database": "connected"`.
 
-2. **Eval Token Issuance:**
+3. **Eval Token Issuance:**
    ```bash
    curl -i -X POST https://<your-api-host>/api/eval/token \
      -H "Content-Type: application/json" \
@@ -151,7 +158,7 @@ Replace `<your-api-host>` and `<your-web-host>` with your real deployed domains:
    ```
    Expect HTTP `201`, `Cache-Control: no-store`, and JSON `{ "token": "tg_eval_..." }`.
 
-3. **Auth Enforcement (unauthenticated MCP call must fail):**
+4. **Auth Enforcement (unauthenticated MCP call must fail):**
    ```bash
    curl -i -X POST https://<your-api-host>/mcp \
      -H "Content-Type: application/json" \
@@ -159,17 +166,22 @@ Replace `<your-api-host>` and `<your-web-host>` with your real deployed domains:
    ```
    Expect HTTP `401` with `MISSING_AUTH_TOKEN`.
 
-4. **Discovery Against Live Neon DB:**
+5. **Discovery Against Live Neon DB:**
    ```bash
    curl -s "https://<your-api-host>/api/restaurants?city=Bengaluru&isOpen=true&limit=3"
    ```
    Expect real restaurants (`R001`, etc.) with `descriptionUntrusted: true`.
 
-5. **Web Frontend & Genie Chat:**
-   - Visit `https://<your-web-host>/`, `/restaurants`, `/restaurants/R001`, and `/chat`.
+6. **Web Frontend, Dish Images & Genie Chat:**
+   - Visit `https://<your-web-host>/`, `/restaurants`, `/restaurants/R001`, `/restaurants/R007`, `/restaurants/R015`, and `/chat`.
+   - Verify production image URLs return HTTP `200` with `Content-Type: image/jpeg`:
+     ```bash
+     curl -sI https://<your-web-host>/images/dishes/peanut-chikki.jpg
+     curl -sI https://<your-web-host>/images/dishes/veg-thali-coastal.jpg
+     ```
    - Start a session on `/chat`, send a natural-language query, confirm SSE streaming works without CORS errors, and verify a closed restaurant (`R013`) cannot accept items.
 
-6. **MCP Client End-to-End Check:**
+7. **MCP Client End-to-End Check:**
    - Connect an MCP client to `https://<your-api-host>/mcp` with `Authorization: Bearer <token>`.
    - Verify `tools/list` returns the exact 8 tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`).
    - Run a preview → explicit confirm → place → track → cancel check using a temporary eval user, and confirm replaying the same `confirmationId` is rejected.

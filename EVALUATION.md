@@ -4,21 +4,22 @@ This document distinguishes between **(a) reproducible automated test results ve
 
 ---
 
-## 1. Automated Verification Summary (Reproduced `2026-12-25`)
+## 1. Automated Verification Summary (Latest Offline Run: `2026-12-27`, commit `79591be`)
 
 | Check / Suite | Scope | Result |
 | --- | --- | --- |
 | `pnpm db:validate` | Prisma schema validation (`packages/db/prisma/schema.prisma`) | **Passed** |
 | `pnpm typecheck` | Full TypeScript strict check (`@twiggy/shared`, `@twiggy/db`, `@twiggy/api`, `@twiggy/web`) | **Passed** |
 | `pnpm lint` | ESLint 9 across entire monorepo | **Passed** |
-| Offline Vitest suite | 17 test files (`catalog-utils`, `health-check`, `restaurant-images`, `dish-images`, `commerce-api`, `promotions`, `shared`, `dataset-importer`, `app`, `eval-auth`, `commerce-unit`, `mcp-protocol`, `genie-agent`, `order-confirmation`, `hardening`, `eval/checks`, `eval/retry`) | **17 passed, 1 skipped** (`99 passed, 1 skipped`) |
-| Live Neon commerce integration (`commerce-integration.test.ts`) | Real PostgreSQL filters, ETA, overnight hours, closed/diet/7-allergen blocking, cart switching, `>₹2,000` approval, expiry, anti-IDOR, lifecycle & cancellation | **4 / 4 passed** (`66.9s`) |
-| Live Neon MCP end-to-end (`mcp-live.test.ts`) | Official Streamable HTTP client across all 8 required tools, safety rules, replay protection & session isolation | **1 / 1 passed** (`23.5s`) |
+| `git diff --check` | Whitespace and patch integrity check | **Passed** |
+| Offline Vitest suite | 17 test files (`catalog-utils`, `health-check`, `restaurant-images`, `dish-images`, `commerce-api`, `promotions`, `shared`, `dataset-importer`, `app`, `eval-auth`, `commerce-unit`, `mcp-protocol`, `genie-agent`, `order-confirmation`, `hardening`, `eval/checks`, `eval/retry`) | **17 passed, 1 skipped** (`101 passed, 1 skipped`) |
 | Production build (`pnpm build`) | Shared, DB, API, and Next.js 15 SSG (`127/127` static pages) | **Passed** |
-| Dish image audit (`dish-images.test.ts`) | All 3,000 dataset dishes mapped to existing local assets, 0 generic fallbacks, cross-category guardrails | **32/46 base dishes (`2,104/3,000` = `70.1%`) exact; 14/46 (`896/3,000` = `29.9%`) category; 0 fallbacks** |
+| Dish image audit (`dish-images.test.ts` + SHA-256 audit) | All 3,000 dataset dishes mapped to existing local assets, cross-category guardrails, duplicate hash scan | **46/46 base dishes (`3,000/3,000` rows = `100%`) exact; `0` dataset category matches; `0` generic fallbacks; `49` unique JPEGs (`0` duplicates)** |
 | Promotions parity (`promotions.test.ts`) | All 5 promo codes (`FIRST20`, `BIRYANI20`, `SAVE50`, `SAVE10`, `FEAST15`) against current server timestamp, caps, min orders, first-order rule, stacking rejection, strict Zod tampering rejection | **8 / 8 passed** |
-| Secret scan | All 140 tracked files + entire Git history (`git log -p --all`) | **0 hits** |
-| Neon database cleanup check | Post-test verification | **`120` restaurants, `3,000` dishes, `0` leftover admin test users** |
+| Live Neon commerce integration (`commerce-integration.test.ts`) | Real PostgreSQL filters, ETA, overnight hours, closed/diet/7-allergen blocking, cart switching, `>₹2,000` approval, expiry, anti-IDOR, lifecycle & cancellation | **Historical (`2026-12-25`): 4 / 4 passed** (`66.9s`) *(not re-run in `2026-12-27` offline sandbox validation — no outbound DB access)* |
+| Live Neon MCP end-to-end (`mcp-live.test.ts`) | Official Streamable HTTP client across all 8 required tools, safety rules, replay protection & session isolation | **Historical (`2026-12-25`): 1 / 1 passed** (`23.5s`) *(skipped in offline run)* |
+| Secret scan (`2026-12-25`) | All 140 tracked files at `2026-12-25` + Git history (`git log -p --all`) | **0 hits** |
+| Neon database cleanup check (`2026-12-25`) | Post-test verification | **`120` restaurants, `3,000` dishes, `0` leftover admin test users** |
 
 ---
 
@@ -65,4 +66,4 @@ The harness exits with code `2` if `GEMINI_API_KEY` is missing and never fabrica
 ## 3. Known Evaluation Caveats
 
 - **Intent `#5` (Pune Paneer Biryani bulk order):** `data/dishes.json` contains **zero** Biryani dishes in Pune. [eval/checks.ts](./eval/checks.ts) therefore tracks unavailable bulk-order handling separately from actual `>₹2,000` high-value confirmation testing (`HIGH_VALUE_CONFIRMATION_REQUIRED`), which is directly verified against real dishes in [commerce-integration.test.ts](./apps/api/src/commerce/commerce-integration.test.ts).
-- **Save raw output before final submission:** To attach a raw machine-readable artifact alongside the repository, re-run `eval/run-eval.ts` when the deployed/local environment is ready and redirect/save its summary report into `eval/`.
+- **Archived raw report:** Machine-readable output for the `2026-12-25` run is archived at [eval/eval-report-2026-12-25.json](./eval/eval-report-2026-12-25.json). Re-run `eval/run-eval.ts` to produce a newer report when live Gemini + Neon access is desired.

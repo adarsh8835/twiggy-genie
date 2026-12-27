@@ -12,6 +12,7 @@ Twiggy Genie is a full-stack Indian food-ordering platform covering 120 restaura
 | --- | --- |
 | Live Website (Vercel) | https://twiggy-genie-sigma-lovat.vercel.app/ |
 | Backend API (Render) | https://twiggy-genie-9jha.onrender.com |
+| API Info (Root) | https://twiggy-genie-9jha.onrender.com/ |
 | Health Check | https://twiggy-genie-9jha.onrender.com/health |
 | Remote MCP Endpoint | https://twiggy-genie-9jha.onrender.com/mcp |
 | GitHub Repository | https://github.com/adarsh8835/twiggy-genie |
@@ -26,7 +27,7 @@ Twiggy Genie is a full-stack Indian food-ordering platform covering 120 restaura
 | --- | --- | --- |
 | Commercial storefront (`/`, `/restaurants`, `/restaurants/[id]`) | Deployed | Warm editorial redesign, trending dishes, offers banner, dietary filters |
 | Promotions engine (`FIRST20`, `BIRYANI20`, `SAVE50`, `SAVE10`, `FEAST15`) | Deployed | Shared `@twiggy/shared` evaluator, strict Zod tamper blocking, promo-bound confirmation hash |
-| Dish images (`apps/web/public/images/dishes/`) | Deployed (32/46 exact, 14/46 category-matched) | `2,104/3,000` rows (`70.1%`) exact dish photos; `896/3,000` (`29.9%`) cuisine-matched category photos; `0` generic fallbacks |
+| Dish images (`apps/web/public/images/dishes/`) | Deployed (46/46 exact, 3,000/3,000 rows) | `49` unique local JPEGs (`0` duplicate SHA-256 hashes, `0` missing paths, `0` dataset category/generic fallbacks); final additions: `peanut-chikki.jpg` & `veg-thali-coastal.jpg` |
 | Normal checkout & order tracking (`/orders`) | Deployed | Real PostgreSQL cart, verified promo discounts, preview, single-use confirmation, live status & cancellation |
 | Genie AI conversational ordering (`/chat`, `/api/chat`) | Deployed | Gemini (`gemini-3.5-flash-lite`), `thoughtSignature` preservation, SSE streaming, multi-turn confirmation guard |
 | MCP server (`/mcp`) | Deployed | Official Streamable HTTP SDK, all 8 exact tools, Bearer auth, `405` on auth `GET`, `enableJsonResponse: true` |
@@ -76,7 +77,7 @@ Twiggy Genie is a full-stack Indian food-ordering platform covering 120 restaura
 See [ARCHITECTURE.md](./ARCHITECTURE.md) for detailed component documentation and Mermaid diagrams (system architecture, order placement sequence, and MCP authentication & tool execution).
 
 - **`apps/web`** serves the catalog UI (reading `data/*.json` for static SSG pages `/`, `/restaurants`, `/restaurants/[id]`) and the live authenticated Genie chat experience (`/chat`), which calls `apps/api` over HTTP/SSE.
-- **`apps/api`** exposes REST commerce routes (`/api/restaurants`, `/api/cart`, `/api/orders`), auth routes (`POST /api/eval/token`, `GET /api/me`), SSE chat & conversation routes (`POST /api/chat`, `/api/conversations`), health check (`GET /health`), and the remote Streamable HTTP MCP server (`/mcp`).
+- **`apps/api`** exposes REST commerce routes (`/api/restaurants`, `/api/cart`, `/api/orders`), auth routes (`POST /api/eval/token`, `GET /api/me`), SSE chat & conversation routes (`POST /api/chat`, `/api/conversations`), safe root service info (`GET /`), health check (`GET /health`), and the remote Streamable HTTP MCP server (`/mcp`).
 - **`packages/db`** owns the Prisma schema, 5 applied migrations, `CHECK` constraints, race-safe restaurant-closure triggers, and the validated idempotent dataset importer.
 - **`packages/shared`** provides single-source-of-truth Zod schemas, constants, and environment parsing.
 
@@ -163,11 +164,14 @@ pnpm dev:api
 pnpm dev:web
 ```
 
-Verify health:
+Verify API root info and health:
 
 ```bash
+curl http://localhost:4000/
 curl http://localhost:4000/health
 ```
+
+`GET /` returns safe service metadata (`service`, `status`, `message`, `health`, `mcp`, `documentation`) with no secrets or internal paths; `GET /health` checks live PostgreSQL connectivity (`200 ok` or `503 degraded`).
 
 ---
 
@@ -280,35 +284,38 @@ PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED
 
 See [EVALUATION.md](./EVALUATION.md) for the complete verification matrix and [AI_USAGE.md](./AI_USAGE.md) for transparent runtime and development AI disclosure.
 
-### Static Checks & Build (`2026-12-25`)
+### Static Checks & Build (`2026-12-27`, commit `79591be`)
 
 ```bash
 pnpm db:validate
 pnpm typecheck
 pnpm lint
+git diff --check
 pnpm build
 ```
 
 All passed, including Next.js production prerendering of **127/127** static pages (`/`, `/_not-found`, `/chat`, `/orders`, `/restaurants`, and all `120` `/restaurants/[id]` routes).
 
-### Offline Test Suite (17 passed, 1 skipped — 99/99 tests passed)
+### Offline Test Suite (17/17 files passed, 1 skipped — 101 passed, 1 skipped)
 
 ```bash
 pnpm exec vitest run --exclude apps/api/src/commerce/commerce-integration.test.ts
 ```
 
-Covers shared contracts, promotions engine (`8/8`), dish-image mapping across all 3,000 rows (`4/4`), restaurant image uniqueness (`4/4`), health-check cold-start handling (`6/6`), commerce API client (`5/5`), MCP protocol & security (`3/3`), Genie agent & order confirmation loop (`20/20`), auth (`7/7`), hardening (`5/5`), dataset importer (`3/3`), and eval helpers (`10/10`).
+Covers shared contracts, promotions engine (`8/8`), dish-image mapping across all 3,000 rows (`4/4` — `exactCount === 3000`, `0` category/generic fallbacks), restaurant image uniqueness (`4/4`), health-check cold-start handling (`6/6`), commerce API client (`5/5`), API root route & auth enforcement (`6/6`), MCP protocol & security (`3/3`), Genie agent & order confirmation loop (`20/20`), auth (`7/7`), hardening (`5/5`), dataset importer (`3/3`), and eval helpers (`10/10`).
 
-### Live Neon PostgreSQL Integration Tests (`2026-12-25`)
+### Live Neon PostgreSQL Integration Tests *(Historical: `2026-12-25`)*
+
+> Not re-run in the `2026-12-27` offline sandbox validation because outbound database access was unavailable.
 
 ```bash
 node --env-file-if-exists=.env ./node_modules/vitest/vitest.mjs run apps/api/src/commerce/commerce-integration.test.ts
 $env:RUN_LIVE_MCP_TESTS = "1"; node --env-file-if-exists=.env ./node_modules/vitest/vitest.mjs run apps/api/src/mcp/mcp-live.test.ts
 ```
 
-- `commerce-integration.test.ts`: **4 / 4 passed**
-- `mcp-live.test.ts`: **1 / 1 passed** (all 8 MCP tools end-to-end)
-- Database cleanup verified: `120` restaurants, `3,000` dishes, `0` leftover test users.
+- `commerce-integration.test.ts`: **4 / 4 passed** (`2026-12-25`)
+- `mcp-live.test.ts`: **1 / 1 passed** (`2026-12-25`, all 8 MCP tools end-to-end)
+- Database cleanup verified (`2026-12-25`): `120` restaurants, `3,000` dishes, `0` leftover test users.
 
 ### Live 40-Intent Gemini Evaluation Harness
 
@@ -344,7 +351,7 @@ Full reproducible JSON output archived at [eval/eval-report-2026-12-25.json](./e
 
 ## Known Limitations
 
-- **Dish photo coverage:** **32 / 46** unique base dishes (`2,104 / 3,000` rows = `70.1%`) have exact dish-matching local photos; **14 / 46** (`896 / 3,000` = `29.9%`) use cuisine-matched category photos pending image-generation quota reset (`HTTP 429`).
+- **Unused defensive image rule:** All **46/46** dataset base dishes (`3,000/3,000` rows) resolve to exact unique photos (`49` unique JPEGs). One defensive alias rule in `DISH_IMAGE_RULES` (`paneer tikka` → `/images/biryani-paneer.jpg`, `matchType: "category"`) remains in the registry with `0` matching rows in `data/dishes.json`.
 - **Render Free cold starts:** First API request after idle periods can take up to ~60–90 seconds to wake up (frontend health badge retries automatically).
 - **In-memory MCP session storage:** Active Streamable HTTP sessions are stored in process memory (30-minute idle TTL, max 1,000 sessions/instance). Multi-instance scaling requires sticky sessions or Redis.
 - **Promo code display on reloaded orders:** Without an additive DB schema migration adding `Order.promoCode`, reloaded orders derive and display the exact `discountInr` from persisted totals (`subtotal + deliveryFee + tax - total`), while `promoCode` is returned on `place_order` and recorded in `SecurityAuditLog`.

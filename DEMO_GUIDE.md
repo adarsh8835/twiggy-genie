@@ -8,6 +8,7 @@ Use this guide to test both the **normal commercial ordering flow** and the **AI
 
 - **Live Website (Vercel):** https://twiggy-genie-sigma-lovat.vercel.app/
 - **API Base URL (Render):** https://twiggy-genie-9jha.onrender.com
+- **API Info (Root):** https://twiggy-genie-9jha.onrender.com/
 - **Health Check:** https://twiggy-genie-9jha.onrender.com/health
 - **Remote MCP Endpoint:** https://twiggy-genie-9jha.onrender.com/mcp
 - **GitHub Repository:** https://github.com/adarsh8835/twiggy-genie
@@ -63,3 +64,17 @@ Connect any Streamable HTTP MCP client (see [MCP.md](./MCP.md)) using `Authoriza
 1. Verify `tools/list` returns the exact 8 tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`).
 2. Call `search_restaurants` → `get_menu` → `add_to_cart` → `view_cart` → `preview_order`.
 3. Verify unauthenticated `POST /mcp` returns `401`, and authenticated `GET /mcp` returns `405` with `Allow: POST, DELETE`.
+
+---
+
+## 5. Dish Image & Endpoint Smoke-Test Checklist
+
+All **46 / 46** dataset base dishes (`3,000 / 3,000` rows) map to exact local photographs (`49` unique JPEGs, `0` duplicate SHA-256 hashes, `0` dataset fallbacks).
+
+- [ ] `GET https://twiggy-genie-9jha.onrender.com/` returns `200` with `service: "Twiggy Genie API"`
+- [ ] `GET https://twiggy-genie-9jha.onrender.com/health` returns `200` with `database: "connected"`
+- [ ] Unauthenticated `GET /mcp` and `POST /mcp` return `401 MISSING_AUTH_TOKEN`
+- [ ] `https://twiggy-genie-sigma-lovat.vercel.app/images/dishes/peanut-chikki.jpg` returns `200` (`image/jpeg`)
+- [ ] `https://twiggy-genie-sigma-lovat.vercel.app/images/dishes/veg-thali-coastal.jpg` returns `200` (`image/jpeg`)
+- [ ] `/restaurants/R007` renders **Peanut Chikki** with `/images/dishes/peanut-chikki.jpg`
+- [ ] `/restaurants/R015` renders **Veg Thali (Coastal)** with `/images/dishes/veg-thali-coastal.jpg`

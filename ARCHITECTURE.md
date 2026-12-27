@@ -9,7 +9,7 @@ This document reflects the actual implemented repository architecture across `ap
 | Workspace | Package | Responsibility |
 | --- | --- | --- |
 | `apps/web` | `@twiggy/web` | Next.js 15 App Router frontend. Static catalog browsing (`/`, `/restaurants`, `/restaurants/[id]`) reads `data/*.json`; conversational ordering (`/chat`) calls `apps/api` over HTTP/SSE. |
-| `apps/api` | `@twiggy/api` | Express 5 HTTP service hosting REST commerce APIs, Bearer authentication, SSE Genie AI agent (`/api/chat`), conversation APIs, health check (`/health`), and remote Streamable HTTP MCP server (`/mcp`). |
+| `apps/api` | `@twiggy/api` | Express 5 HTTP service hosting REST commerce APIs, Bearer authentication, SSE Genie AI agent (`/api/chat`), conversation APIs, safe root info (`GET /`), health check (`/health`), and remote Streamable HTTP MCP server (`/mcp`). |
 | `packages/shared` | `@twiggy/shared` | Shared Zod v3 schemas, environment validator (`parseApiEnv`), domain enums/mappings, lifecycle transition maps, ETA constants, and exact `MCP_TOOL_NAMES`. |
 | `packages/db` | `@twiggy/db` | Prisma 6 schema, PostgreSQL migrations (5 applied), lazy `PrismaClient` singleton (`getPrismaClient`), and validated idempotent dataset importer (`dataset-importer.ts`). |
 | `eval/` | *(CLI harness)* | Live 40-intent Gemini evaluator (`run-eval.ts`), provider retry/sanitization helper (`retry.ts`), high-value vs. unavailable bulk-order evaluator (`checks.ts`), and unit tests. |
@@ -31,7 +31,7 @@ flowchart TB
     DataFiles["data/*.json (120 restaurants, 3,000 dishes, 40 intents)"]
 
     subgraph API["apps/api (Express 5 + Node.js 22)"]
-        Health["GET /health"]
+        Health["GET / & GET /health"]
         AuthRoutes["POST /api/eval/token & GET /api/me"]
         AuthMW["Bearer Auth Middleware (HMAC-SHA-256)"]
         RestRoutes["Commerce REST Routes (/api/restaurants, /api/cart, /api/orders)"]
@@ -103,6 +103,7 @@ Five non-destructive migrations applied in `packages/db/prisma/migrations/`:
 
 | Method & Path | Auth | Handler / Service |
 | --- | --- | --- |
+| `GET /` | Public | Returns safe service metadata (`service`, `status`, `message`, `health`, `mcp`, `documentation`); exposes no secrets or internal paths. |
 | `GET /health` | Public | Probes DB connectivity (`SELECT 1`); returns `200 ok` or `503 degraded`. |
 | `POST /api/eval/token` | Public | Transactional eval user/profile/session creation (`201 Created`, `{ token }`). |
 | `GET /api/me` | Required Bearer | Returns authenticated `{ user, profile, session }` (no secrets/hashes). |
@@ -289,7 +290,18 @@ sequenceDiagram
 
 ---
 
-## 13. Deployed & Target Topology
+## 13. Static Dish Image Registry (`apps/web`)
+
+Implemented in [apps/web/src/lib/dish-images.ts](./apps/web/src/lib/dish-images.ts) and verified by [apps/web/src/lib/dish-images.test.ts](./apps/web/src/lib/dish-images.test.ts):
+
+- **Coverage:** **46 / 46** unique base dishes in `data/dishes.json` (`3,000 / 3,000` rows, `100%`) resolve to exact dish photographs (`0` dataset category matches, `0` generic fallbacks, `0` missing files).
+- **Local asset library:** **49** JPEG files across `apps/web/public/images/` (`22` files) and `apps/web/public/images/dishes/` (`27` files: `13` saved at `800×600` 4:3 + `14` saved at `800×800` 1:1, including final additions `peanut-chikki.jpg` and `veg-thali-coastal.jpg`).
+- **Integrity:** **49 / 49** unique SHA-256 hashes (`0` duplicate image files). Variant suffixes like `(Regular)`, `(Large)`, `(Combo)`, and `(Special)` are stripped while meaningful qualifiers like `(Coastal)` are preserved.
+- **Defensive rule note:** `DISH_IMAGE_RULES` contains `47` rules total — `46` `exact` rules (1:1 unique photo per base dish) plus `1` unused defensive alias rule (`paneer tikka` → `/images/biryani-paneer.jpg`, `matchType: "category"`, `0` rows in `data/dishes.json`).
+
+---
+
+## 14. Deployed & Target Topology
 
 - **Web (`apps/web`):** Next.js static/SSR hosting (e.g., Vercel) configured with `NEXT_PUBLIC_API_URL` pointing to the API service.
 - **API & MCP (`apps/api`):** Single persistent Node.js 22+ HTTP service (e.g., Render) hosting REST `/api/*`, SSE `/api/chat`, and Streamable HTTP `/mcp`. *(Note: MCP sessions live in memory; horizontal scaling requires sticky sessions or a shared session store.)*

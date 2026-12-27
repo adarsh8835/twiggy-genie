@@ -14,6 +14,7 @@ Twiggy Genie implements a **Remote Streamable HTTP MCP server** powered by the o
 
 - **Local URL:** `http://localhost:4000/mcp`
 - **Production URL:** `https://twiggy-genie-9jha.onrender.com/mcp` *(first request after idle sleep may wake up Render Free)*
+- **API info & health pointers:** `GET /` returns safe service metadata linking to `/health` and `/mcp`; `GET /health` verifies live PostgreSQL connectivity. *(Confirmed read-only against production on `2026-12-27`: `GET /health` → `200 ok`, unauthenticated `GET /mcp` and `POST /mcp` → `401 MISSING_AUTH_TOKEN` — expected browser behavior, not a routing bug.)*
 - **Session isolation:** Each `initialize` request creates a dedicated `McpServer` bound to the authenticated `userId` (`30 min` idle TTL, max `1,000` sessions/instance). Cross-user `Mcp-Session-Id` reuse returns `403` and logs a `SecurityAuditLog` event.
 
 ---

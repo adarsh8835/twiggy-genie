@@ -5,15 +5,15 @@
 ## Phase Progress
 
 - [x] **Phase 1** — Engineering foundation *(complete)*
-- [x] **Phase 2** — Commercial frontend and user experience *(deployed to Vercel at commit `6519037`)*
+- [x] **Phase 2** — Commercial frontend and user experience *(deployed to Vercel at commit `79591be`)*
 - [x] **Phase 3** — Authentication and user profiles (`POST /api/eval/token`, `GET /api/me`, HMAC-SHA-256 `EvalSession`)
 - [x] **Phase 4** — Real restaurant and menu database (`120` restaurants, `3,000` dishes in Neon PostgreSQL, idempotent importer)
 - [x] **Phase 5** — Commerce API, cart, promotions, and orders (REST routes, preview, single-use confirmation, tracking, cancellation)
 - [x] **Phase 6** — Remote Streamable HTTP MCP server (`/mcp`) and all eight required tools
 - [x] **Phase 7** — Genie AI agent and conversational ordering (Gemini `gemini-3.5-flash-lite`, `thoughtSignature`, SSE, confirmation guard)
 - [x] **Phase 8** — Backend-enforced safety and security (`CHECK` constraints, `FOR SHARE` triggers, anti-IDOR, prompt-injection isolation, audit logs)
-- [x] **Phase 9** — Automated tests and evaluation harness (`99/99` offline + `4/4` live Neon commerce + `1/1` live Neon MCP + `eval/run-eval.ts`)
-- [ ] **Phase 10** — Final public submission *(Vercel, Render, and Neon are live with commit `6519037`; complete final portal submission check)*
+- [x] **Phase 9** — Automated tests and evaluation harness (`17` test files: `101` passed, `1` skipped offline `2026-12-27` + historical `2026-12-25` `4/4` live Neon commerce & `1/1` live Neon MCP + `eval/run-eval.ts`)
+- [ ] **Phase 10** — Final public submission *(Vercel, Render, and Neon are live with commit `79591be`; complete final portal submission check)*
 
 ---
 
@@ -61,7 +61,7 @@
 
 ### Evaluation & Verification
 - [x] Automated evaluation script executing official intents against real Gemini + Neon PostgreSQL (`eval/run-eval.ts`)
-- [x] Unit and live integration tests passing (`99/99` offline, `4/4` live Neon commerce, `1/1` live Neon MCP)
+- [x] Unit and live integration tests passing (`17` test files: `101` passed, `1` skipped offline `2026-12-27`; historical `2026-12-25`: `4/4` live Neon commerce, `1/1` live Neon MCP)
 - [x] Reproducible raw 40-intent evaluation report file archived under `eval/` ([eval/eval-report-2026-12-25.json](./eval/eval-report-2026-12-25.json): `39/40`, `0` safety violations; see [EVALUATION.md](./EVALUATION.md))
 
 ---
@@ -69,7 +69,7 @@
 ## Quality & UX Standards
 - [x] Commercial Twiggy Genie brand identity (warm ivory, deep charcoal, saffron accents) *(deployed)*
 - [x] Responsive UI with Lucide icons, native `<dialog>` cart drawer, sticky mobile nav, and reduced-motion-safe CSS
-- [x] Dish-specific local food photography: **32/46** base dishes (`2,104/3,000` rows, `70.1%`) exact; **14/46** (`896/3,000`, `29.9%`) category-level pending image quota reset (`HTTP 429`)
+- [x] Dish-specific local food photography: **46/46** base dishes (`3,000/3,000` rows, `100%`) exact; `49` unique JPEGs (`0` duplicate SHA-256 hashes, `0` dataset category matches, `0` generic fallbacks, `0` missing paths)
 - [x] Meaningful loading, empty, and error states
 - [x] Live production deployment: Vercel (`https://twiggy-genie-sigma-lovat.vercel.app/`), Render (`https://twiggy-genie-9jha.onrender.com`), Neon PostgreSQL
 - [x] Complete documentation suite (`README.md`, `ARCHITECTURE.md`, `MCP.md`, `SECURITY.md`, `EVALUATION.md`, `AI_USAGE.md`, `DEMO_GUIDE.md`, `DEPLOYMENT.md`)
@@ -77,7 +77,6 @@
 ---
 
 ## Remaining External / Submission Actions
-- [ ] Confirm GitHub repository visibility is **Public** and `created_at` is after `21 Dec 2026, 12:00 AM IST` (earliest local commit is `2026-12-22T06:58:22+05:30`)
-- [ ] Complete incognito visual check on deployed Vercel URL
-- [ ] Optional: generate remaining 14 dish photos once image quota resets (~`2026-12-26 02:01 IST`)
+- [x] GitHub repository visibility confirmed **Public**, `created_at` verified as `2026-12-22T07:48:11Z` (`22 Dec 2026, 1:18:11 pm IST`, after `21 Dec 2026, 12:00 AM IST`)
+- [ ] Optional incognito visual spot-check on deployed Vercel pages (`/restaurants/R007` Peanut Chikki, `/restaurants/R015` Veg Thali (Coastal))
 - [ ] Submit locked links on the Bharat AI Hackathon portal before **`27 Dec 2026, 11:59 PM IST`**
