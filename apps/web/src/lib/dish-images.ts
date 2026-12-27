@@ -278,8 +278,8 @@ export const DISH_IMAGE_RULES: readonly DishImageRule[] = [
   },
   {
     key: "coastal veg thali",
-    src: "/images/north-indian-thali.jpg",
-    matchType: "category",
+    src: "/images/dishes/veg-thali-coastal.jpg",
+    matchType: "exact",
     exact: ["veg thali coastal", "veg thali", "thali"],
   },
 
@@ -395,8 +395,8 @@ export const DISH_IMAGE_RULES: readonly DishImageRule[] = [
   },
   {
     key: "peanut chikki",
-    src: "/images/desserts.jpg",
-    matchType: "category",
+    src: "/images/dishes/peanut-chikki.jpg",
+    matchType: "exact",
     exact: ["peanut chikki", "chikki"],
   },
 ];

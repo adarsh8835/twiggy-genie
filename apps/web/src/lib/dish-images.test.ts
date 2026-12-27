@@ -155,6 +155,14 @@ describe("dish-images mapping registry", () => {
     expect(getDishImageSrc("Rogan Josh (Special)", "North Indian")).toBe(
       "/images/dishes/rogan-josh.jpg",
     );
+    expect(getDishImageSrc("Peanut Chikki", "Desserts")).toBe(
+      "/images/dishes/peanut-chikki.jpg",
+    );
+    expect(resolveDishImage("Peanut Chikki (Regular)", "Desserts").matchType).toBe("exact");
+    expect(getDishImageSrc("Veg Thali (Coastal)", "Seafood")).toBe(
+      "/images/dishes/veg-thali-coastal.jpg",
+    );
+    expect(resolveDishImage("Veg Thali (Coastal) (Combo)", "Seafood").matchType).toBe("exact");
   });
 
   it("maps all 3,000 dataset dishes without falling back or mismatching cuisines", () => {
@@ -193,7 +201,7 @@ describe("dish-images mapping registry", () => {
     }
 
     expect(fallbackCount).toBe(0);
-    expect(exactCount).toBeGreaterThan(1700);
-    expect(exactCount + categoryCount).toBe(3000);
+    expect(categoryCount).toBe(0);
+    expect(exactCount).toBe(3000);
   });
 });
