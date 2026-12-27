@@ -9,6 +9,41 @@ const baseEnv = parseApiEnv({
 });
 
 describe("@twiggy/api", () => {
+  it("returns friendly service info JSON on GET / without leaking internals", async () => {
+    const app = createApp({
+      env: baseEnv,
+      checkDatabase: async () => "unconfigured",
+    });
+
+    const response = await request(app).get("/");
+    expect(response.status).toBe(200);
+    expect(response.headers["content-type"]).toMatch(/application\/json/i);
+    expect(response.body).toEqual({
+      service: "Twiggy Genie API",
+      status: "ok",
+      message: "Twiggy Genie backend is running.",
+      health: "/health",
+      mcp: "/mcp",
+      documentation: "https://github.com/adarsh8835/twiggy-genie",
+    });
+  });
+
+  it("keeps protected endpoints rejecting unauthenticated requests", async () => {
+    const app = createApp({
+      env: baseEnv,
+      checkDatabase: async () => "unconfigured",
+    });
+
+    const meRes = await request(app).get("/api/me");
+    const cartRes = await request(app).get("/api/cart");
+    const mcpPostRes = await request(app).post("/mcp").send({});
+    const mcpGetRes = await request(app).get("/mcp");
+    expect(meRes.status).toBe(401);
+    expect(cartRes.status).toBe(401);
+    expect(mcpPostRes.status).toBe(401);
+    expect(mcpGetRes.status).toBe(401);
+  });
+
   it("returns 200 ok with unconfigured database when DATABASE_URL is absent", async () => {
     const app = createApp({
       env: baseEnv,

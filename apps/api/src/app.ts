@@ -93,6 +93,17 @@ export function createApp({
   app.use(express.json({ limit: "1mb" }));
   app.use(limiters.global);
 
+  app.get("/", (_req: Request, res: Response) => {
+    res.status(200).json({
+      service: "Twiggy Genie API",
+      status: "ok",
+      message: "Twiggy Genie backend is running.",
+      health: REQUIRED_ENDPOINTS.health,
+      mcp: env.MCP_PATH,
+      documentation: "https://github.com/adarsh8835/twiggy-genie",
+    });
+  });
+
   app.get(REQUIRED_ENDPOINTS.health, async (_req: Request, res: Response, next: NextFunction) => {
     try {
       const database = await checkDatabase();
