@@ -188,7 +188,7 @@ sequenceDiagram
     Svc->>DB: Transaction: load Cart, Dishes, Restaurant, UserProfile
     Svc->>Svc: Check restaurant.isOpen, availability, diet, allergens
     Svc->>Svc: Recompute totals from live DB prices + SHA-256 cartSnapshotHash
-    Svc->>Svc: Generate CSPRNG tg_cfm_...; store HMAC hash in OrderConfirmation (10m TTL)
+    Svc->>Svc: Generate CSPRNG tg_cfm_... and store HMAC hash in OrderConfirmation (10m TTL)
     Svc-->>User: Preview + confirmationId + requiresHighValueConfirmation (>₹2,000)
 
     User->>API: place_order (confirmationId, deliveryAddress, confirmHighValue?)
